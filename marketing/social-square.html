@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1200">
+<title>T3 Status: square social image, 1200 x 1200</title>
+<!-- Capture at a 1200 x 1200 viewport. Images come from ../docs/states. -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; width: 1200px; height: 1200px; overflow: hidden; background: #000; }
+  body {
+    display: grid; grid-template-rows: 218px 1fr auto;
+    color: #f3f5f9; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .screen { display: block; width: 1200px; height: 218px; }
+  .pitch { padding: 0 72px; align-self: center; }
+  h1 { margin: 0; font-size: 128px; line-height: 1; font-weight: 600; letter-spacing: -.032em; text-wrap: balance; }
+  .pitch p { margin: 40px 0 0; font-size: 36px; line-height: 1.35; color: #c3cad6; }
+  .pitch strong { color: #f3f5f9; font-weight: 600; }
+  .states { background: #edf0f5; color: #0d1016; padding: 48px 72px 52px; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  li { font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
+  li img { display: block; width: 100%; height: 132px; margin-bottom: 16px; border-radius: 18px; background: #000; object-fit: cover; object-position: 50% 0; }
+</style>
+</head>
+<body>
+  <img class="screen" src="../docs/states/needs-input.png" alt="Amber disc and amber rim light around the Dynamic Island">
+  <div class="pitch">
+    <h1>See whether an AI coding chat needs you.</h1>
+    <p><strong>T3 Status</strong> is a small status light for T3&nbsp;Code on iPhone and iPad.</p>
+  </div>
+  <div class="states">
+    <ul>
+      <li><img src="../docs/states/needs-input.png" alt="">Needs input</li>
+      <li><img src="../docs/states/failed.png" alt="">Failed</li>
+      <li><img src="../docs/states/done.png" alt="">Done</li>
+      <li><img src="../docs/states/running.png" alt="">Running</li>
+    </ul>
+  </div>
+</body>
+</html>

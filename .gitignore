@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# macOS
+.DS_Store
+
+# Local settings, logs and data that must never be published
+*.log
+*.sqlite*
+.env
+.env.*
+*.local.*
+local/

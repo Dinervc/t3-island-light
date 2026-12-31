@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Status: see whether an AI coding chat needs you</title>
+<meta name="description" content="A compact status indicator for T3 Code. Small marks and a rim light around the iPhone's Dynamic Island, and nothing at all when nothing is happening.">
+<style>
+  :root {
+    --ground: #edf0f5;
+    --panel: #ffffff;
+    --ink: #0d1016;
+    --soft: #4a5262;
+    --line: #cdd4df;
+    --cool: #dce3ee;   /* the product's "running" white */
+    --dim: #a3acbb;
+    --pad: clamp(20px, 5vw, 48px);
+    --gap: clamp(72px, 11vw, 136px);
+    color-scheme: light;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--ground); color: var(--ink);
+    font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, pre { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  h1, h2, h3 { text-wrap: balance; font-weight: 600; }
+  p, li, dd { text-wrap: pretty; }
+  a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  a:focus-visible, pre:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9em; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad); }
+
+  /* The top of the page is the screen the indicator lives on. */
+  .hero { position: relative; background: #000; color: #f3f5f9; overflow: hidden; padding-bottom: clamp(48px, 7vw, 88px); }
+  .bar {
+    position: absolute; inset: 0 0 auto; z-index: 1;
+    display: flex; justify-content: space-between;
+    padding-top: clamp(16px, 2.6vw, 32px);
+    font-size: clamp(.875rem, 1.4vw, 1rem); font-weight: 600;
+  }
+  .bar a { font-weight: 400; color: var(--cool); }
+  .screen { max-width: 1100px; margin: 0 auto; aspect-ratio: 1320 / 240; }
+  .screen img { display: none; width: 100%; height: auto; }
+  .hero-text { text-align: center; }
+  h1 { max-width: 17ch; margin: clamp(28px, 3vw, 40px) auto 0; font-size: clamp(2.25rem, 6vw, 4.5rem); line-height: 1.04; letter-spacing: -.03em; }
+  .lede { max-width: 56ch; margin: 24px auto 0; color: #c3cad6; font-size: clamp(1.0625rem, 1.6vw, 1.1875rem); }
+
+  .switch { border: 0; margin: clamp(32px, 4vw, 48px) auto 0; padding: 0; max-width: 760px; min-width: 0; }
+  .switch legend { width: 100%; padding: 0; margin-bottom: 12px; color: var(--dim); font-size: .9375rem; }
+  .options { display: grid; grid-template-columns: repeat(6, auto); justify-content: center; gap: 6px; }
+  .options label { position: relative; cursor: pointer; }
+  .options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .options span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: .9375rem; white-space: nowrap; color: var(--cool); }
+  .options label:hover span { background: #1a1e27; }
+  .options input:checked + span { background: var(--cool); color: #000; font-weight: 600; }
+  .options input:focus-visible + span { outline: 2px solid #fff; outline-offset: 3px; }
+  .meaning { display: grid; margin-top: 16px; color: #c3cad6; }
+  .meaning p { grid-area: 1 / 1; visibility: hidden; }
+
+  .screen .needs { display: block; }
+  .meaning .needs { visibility: visible; }
+  .hero:has(input:checked:not([value=needs])) .needs { display: none; }
+  .hero:has([value=failed]:checked) .screen .failed,
+  .hero:has([value=done]:checked) .screen .done,
+  .hero:has([value=running]:checked) .screen .running,
+  .hero:has([value=lost]:checked) .screen .lost,
+  .hero:has([value=idle]:checked) .screen .idle { display: block; }
+  .hero:has([value=failed]:checked) .meaning .failed,
+  .hero:has([value=done]:checked) .meaning .done,
+  .hero:has([value=running]:checked) .meaning .running,
+  .hero:has([value=lost]:checked) .meaning .lost,
+  .hero:has([value=idle]:checked) .meaning .idle { visibility: visible; }
+
+  main section { padding-top: var(--gap); }
+  h2 { font-size: clamp(1.75rem, 3.6vw, 2.625rem); line-height: 1.12; letter-spacing: -.022em; }
+  h3 { font-size: 1.1875rem; line-height: 1.35; letter-spacing: -.008em; }
+  .intro { max-width: 62ch; margin-top: 16px; color: var(--soft); }
+
+  /* Renders, cropped to the island. Same files as docs/states, no redrawing. */
+  .tile { display: block; width: 100%; height: auto; aspect-ratio: 11 / 5; object-fit: cover; object-position: 50% 0; background: #000; border-radius: 16px; }
+
+  .states { margin-top: 48px; display: grid; gap: 28px; }
+  .states li { display: grid; grid-template-columns: 280px 1fr 1fr; gap: 8px 40px; align-items: center; }
+  .states p { color: var(--soft); }
+  .states h3 + p { margin-top: 4px; color: var(--ink); }
+
+  .mixed { margin-top: clamp(56px, 7vw, 80px); display: grid; grid-template-columns: 1fr 1fr; gap: 32px 56px; align-items: center; }
+  .mixed ul { display: grid; gap: 12px; margin-top: 16px; color: var(--soft); }
+  .mixed strong, .facts strong { color: var(--ink); font-weight: 600; }
+
+  .flow { margin-top: 48px; display: grid; grid-template-columns: 1fr 96px 1fr; align-items: center; }
+  .device { align-self: stretch; background: var(--panel); border-radius: 16px; padding: clamp(24px, 3vw, 36px); }
+  .device ol { counter-reset: n; display: grid; gap: 16px; margin-top: 20px; color: var(--soft); }
+  .device code { color: var(--ink); }
+  .arrow { display: block; width: 72px; margin: 0 auto; }
+  .payload { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 56px; align-items: center; }
+  .payload p { margin-top: 12px; color: var(--soft); }
+  pre { min-width: 0; overflow-x: auto; background: #000; color: var(--cool); border-radius: 16px; padding: 24px; line-height: 1.6; }
+
+  .facts { margin-top: 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 48px; }
+  .facts ul { display: grid; gap: 14px; margin-top: 16px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--soft); }
+  .note { margin-top: 48px; background: var(--panel); border-radius: 16px; padding: clamp(24px, 3vw, 36px); display: grid; grid-template-columns: 1fr 1fr; gap: 32px 56px; }
+  .note p { margin-top: 10px; color: var(--soft); }
+  .note p + h3 { margin-top: 20px; }
+  .more { margin-top: 32px; }
+
+  .gray { margin-top: 48px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .gray .tile { filter: grayscale(1); }
+  .gray figcaption { margin-top: 10px; font-size: .9375rem; color: var(--soft); }
+  .notes { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px 56px; }
+  .notes dt { font-weight: 600; font-size: 1.1875rem; letter-spacing: -.008em; }
+  .notes dd { margin-top: 6px; color: var(--soft); max-width: 52ch; }
+
+  footer { margin-top: var(--gap); padding: 40px 0 56px; border-top: 1px solid var(--line); }
+  footer .wrap { display: grid; grid-template-columns: 1fr auto; gap: 24px 56px; align-items: end; }
+  footer p { margin-top: 10px; max-width: 58ch; color: var(--soft); }
+  footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+
+  @media (max-width: 860px) {
+    .states li { grid-template-columns: 220px 1fr; }
+    .states li > img { grid-row: span 2; }
+    .states li > p { align-self: start; }
+    .states li > div { align-self: end; }
+    .facts, .mixed, .payload, .note { grid-template-columns: minmax(0, 1fr); }
+    .flow { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); margin: 28px auto; }
+    .gray { grid-template-columns: 1fr 1fr; }
+    .options { grid-template-columns: repeat(3, auto); }
+  }
+  @media (max-width: 560px) {
+    .states { gap: 40px; }
+    .states li { grid-template-columns: 1fr; }
+    .states li > img { grid-row: auto; margin-bottom: 8px; }
+    .notes, footer .wrap { grid-template-columns: 1fr; }
+    .options { grid-template-columns: repeat(2, 1fr); }
+    .bar { font-size: .8125rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="bar wrap"><span>T3 Status</span><a href="#expect">What to expect</a></div>
+  <div class="screen">
+    <img class="needs" src="../docs/states/needs-input.png" width="1320" height="240" alt="Amber disc above the Dynamic Island, with an amber rim light around it">
+    <img class="failed" src="../docs/states/failed.png" width="1320" height="240" alt="Red cross above the Dynamic Island, with a red rim light around it">
+    <img class="done" src="../docs/states/done.png" width="1320" height="240" alt="Mint check above the Dynamic Island, with a mint rim light around it">
+    <img class="running" src="../docs/states/running.png" width="1320" height="240" alt="White open arc above the Dynamic Island, no rim light">
+    <img class="lost" src="../docs/states/lost.png" width="1320" height="240" alt="Gray dashed ring above the Dynamic Island, no rim light">
+    <img class="idle" src="../docs/states/idle.png" width="1320" height="240" alt="Nothing drawn">
+  </div>
+  <div class="wrap hero-text">
+    <h1>See whether an AI coding chat needs you, without opening the app.</h1>
+    <p class="lede">T3 Status is an unofficial, third-party indicator for T3 Code, an AI coding chat app. It draws small marks and a rim light around the iPhone’s Dynamic Island, or lights the screen border on an iPad.</p>
+    <fieldset class="switch">
+      <legend>Pick a state to see it at the top of this page</legend>
+      <div class="options">
+        <label><input type="radio" name="state" value="needs" checked><span>Needs input</span></label>
+        <label><input type="radio" name="state" value="failed"><span>Failed</span></label>
+        <label><input type="radio" name="state" value="done"><span>Done</span></label>
+        <label><input type="radio" name="state" value="running"><span>Running</span></label>
+        <label><input type="radio" name="state" value="lost"><span>Connection lost</span></label>
+        <label><input type="radio" name="state" value="idle"><span>Idle</span></label>
+      </div>
+      <div class="meaning" aria-live="polite">
+        <p class="needs">A chat is waiting for your answer.</p>
+        <p class="failed">A run failed in the last 15 minutes.</p>
+        <p class="done">A run finished and you haven’t opened the chat yet.</p>
+        <p class="running">A run is live. Nothing for you to do.</p>
+        <p class="lost">The indicator can’t vouch for what it knows.</p>
+        <p class="idle">Nothing is happening, so nothing is drawn.</p>
+      </div>
+    </fieldset>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="states">
+    <h2>What it shows</h2>
+    <p class="intro">Six states, most urgent first (default preset). These are renders of the real widget, cropped to the area around the island.</p>
+    <ul class="states">
+      <li>
+        <img class="tile" src="../docs/states/needs-input.png" width="1320" height="240" loading="lazy" alt="Amber disc with an amber rim">
+        <div><h3>Needs input</h3><p>A chat is waiting for an answer, or is blocked waiting on another chat.</p></div>
+        <p>The rim pulses often for the first 30 seconds of the estimated wait, then about every ten seconds. After roughly five minutes it holds still. An older wait can start partway through this sequence.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/failed.png" width="1320" height="240" loading="lazy" alt="Red cross with a red rim">
+        <div><h3>Failed</h3><p>A run failed in the last 15 minutes.</p></div>
+        <p>The rim can flash when the widget first sees a failure. It goes out after about a minute, even if the cross remains. Overlapping failures share this timer.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/done.png" width="1320" height="240" loading="lazy" alt="Mint check with a mint rim">
+        <div><h3>Done</h3><p>A run finished and you haven’t opened that chat since.</p></div>
+        <p>The rim blooms, then settles to a steady glow. Both go away once you visit the chat. A completion the server did not see live is picked up only if it finished within the last 24 hours.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="White open arc, no rim">
+        <div><h3>Running</h3><p>A run is confirmed live.</p></div>
+        <p>The arc turns continuously. There is no rim light, because running work asks nothing of you.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/lost.png" width="1320" height="240" loading="lazy" alt="Gray dashed ring, no rim">
+        <div><h3>Connection lost</h3><p>The server stopped answering, or says its own data is stale.</p></div>
+        <p>The screen can look idle while connecting. The ring appears after about 30 seconds without a valid reply, even on the first connection. A stale response triggers it immediately.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/idle.png" width="1320" height="240" loading="lazy" alt="Nothing drawn">
+        <div><h3>Idle</h3><p>Nothing to report.</p></div>
+        <p>Nothing is drawn, and the island looks the way it always does.</p>
+      </li>
+    </ul>
+
+    <div class="mixed">
+      <img class="tile" src="../docs/states/mixed.png" width="1320" height="240" loading="lazy" alt="Amber disc, red cross and mint check side by side, with an amber rim">
+      <div>
+        <h3>When several apply at once</h3>
+        <ul>
+          <li><strong>Marks count chats.</strong> One chat is the mark alone. Digits start at 2 and stop at 9+.</li>
+          <li><strong>Three marks at most,</strong> always in the same order. If all four apply, running is dropped.</li>
+          <li><strong>One rim color,</strong> for the most urgent state only.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="intro">Run a small server on the computer that runs T3 Code. Set the display script’s <code>servers</code> preference on your iPhone or iPad. If the list is empty, the script tries <code>http://your-mac.local:8787</code>.</p>
+    <div class="flow">
+      <div class="device">
+        <h3>On your computer</h3>
+        <ol>
+          <li><code>status_server.py</code> reads chat states from T3 Code’s database, opened read-only.</li>
+          <li>It asks the T3 Code command-line tool whether each run is really live.</li>
+          <li>If <code>since</code> matches the current revision, the server waits for a new revision for up to 20 seconds. Otherwise it replies immediately.</li>
+        </ol>
+      </div>
+      <svg class="arrow" viewBox="0 0 72 16" fill="none" stroke="#0d1016" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="sends the status to"><path d="M2 8h67M62 2l7 6-7 6"/></svg>
+      <div class="device">
+        <h3>On your iPhone or iPad</h3>
+        <ol>
+          <li><code>ios-display.js</code> opens a transparent window that lets touches through.</li>
+          <li>It measures the live Dynamic Island, so the rim fits the actual pill.</li>
+          <li>It draws the marks and asks the server for the next change.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="payload">
+      <div>
+        <h3>What the status response contains</h3>
+        <p>Counts, a timestamp, a revision, the estimated age of the oldest wait, and thread and environment IDs for a possible chat link. The status response contains no chat titles or message content.</p>
+      </div>
+<pre tabindex="0" aria-label="Example server response"><code>{
+  "running": 2, "waiting": 1,
+  "failed": 0, "done": 0, "total": 7,
+  "updated": 1735689601, "rev": 4,
+  "oldestWaiting": 12,
+  "thread": "&lt;chat id&gt;",
+  "environment": "&lt;installation id&gt;"
+}</code></pre>
+    </div>
+  </section>
+
+  <section id="expect">
+    <h2>What to expect when you install it</h2>
+    <p class="intro">This is a small script project, not an App Store app. Setting it up takes some comfort with a terminal and with scripting on iOS.</p>
+    <div class="facts">
+      <div>
+        <h3>What you get</h3>
+        <ul>
+          <li>Marks above the Dynamic Island and a rim light around it.</li>
+          <li>On iPad, a lit screen border with the marks in a capsule at the top center.</li>
+          <li>On hosts with <code>hook</code>, a tap on the Dynamic Island while a mark is visible tries to open T3 Code. Chat selection is best effort. A wait confirmed by the CLI may be one of several, and only one chat is linked. The script skips taps when the island’s size suggests it is expanded.</li>
+          <li>The same widget in a desktop browser, if you want to try it there first.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>What it needs</h3>
+        <ul>
+          <li><strong>A computer running T3 Code,</strong> with Python 3.7+ on a POSIX system and the server left running. No packages to install.</li>
+          <li><strong>An iPhone or iPad with a script host</strong> that can create system-level windows. The host is not included, and an ordinary app or web page can’t do this job.</li>
+          <li><strong>A network path</strong> from the device to the computer, such as home Wi-Fi or a VPN. Set <code>--host</code> to the computer’s address on that network.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>What it does not do</h3>
+        <ul>
+          <li>No sounds.</li>
+          <li>No chat titles on screen.</li>
+          <li>No progress bars.</li>
+          <li>No usage statistics.</li>
+          <li>No answering from the island. It tells you to look, and T3 Code does the rest.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">
+      <div>
+        <h3>Only on a network you trust</h3>
+        <p>The server defaults to local access only. If you expose it on a network, reachable clients can read activity and IDs. HTTP is unencrypted, any web origin is allowed and authentication is off by default. The supplied widget cannot connect with <code>--key</code> enabled.</p>
+      </div>
+      <div>
+        <h3>Screen visibility</h3>
+        <p>Capture and video detection are best effort. Status can appear in recordings and on the lock screen.</p>
+        <h3>One project at a time</h3>
+        <p>The server reports the chats of a single T3 Code project. Point it at the wrong folder and it still runs, but every count stays at zero.</p>
+      </div>
+    </div>
+    <p class="more"><a href="what-to-expect.md">Read the full description, with every limit</a></p>
+  </section>
+
+  <section id="design">
+    <h2>Design notes</h2>
+    <p class="intro">The indicator answers one question: does anything need me? Take the color away and it should still answer. Here are the same renders in grayscale.</p>
+    <div class="gray">
+      <figure><img class="tile" src="../docs/states/needs-input.png" width="1320" height="240" loading="lazy" alt="Needs input in grayscale: a filled disc"><figcaption>Disc: needs input</figcaption></figure>
+      <figure><img class="tile" src="../docs/states/failed.png" width="1320" height="240" loading="lazy" alt="Failed in grayscale: a cross"><figcaption>Cross: failed</figcaption></figure>
+      <figure><img class="tile" src="../docs/states/done.png" width="1320" height="240" loading="lazy" alt="Done in grayscale: a check"><figcaption>Check: done</figcaption></figure>
+      <figure><img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Running in grayscale: an open arc"><figcaption>Open arc: running</figcaption></figure>
+    </div>
+    <dl class="notes">
+      <div><dt>Color is a request</dt><dd>Running work is white. Amber, red and mint are kept for states that concern you.</dd></div>
+      <div><dt>Attention fades, information stays</dt><dd>Motion announces a change and then calms down. The mark remains for as long as it is true.</dd></div>
+      <div><dt>Silence has to be trustworthy</dt><dd>When the server goes quiet, the marks give way to a dashed ring instead of a blank screen.</dd></div>
+      <div><dt>The island stays an island</dt><dd>The rim hugs the pill itself. The marks float above it on a small black capsule, so it never turns into a notch.</dd></div>
+      <div><dt>Readable marks</dt><dd>The mark colors reach at least 6.5:1 against solid black. On iPad, the border’s contrast varies with the content behind it. Increased contrast enlarges the marks.</dd></div>
+      <div><dt>Reduce Motion is respected</dt><dd>Nothing slides, turns or pulses. Needs input gets a double rim line in place of the pulse.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <h2>License</h2>
+      <p>T3 Status is open source under the <a href="../LICENSE">MIT License</a>. Keep the copyright and permission notices in all copies or substantial portions of the software. It comes without any warranty.</p>
+      <p>T3 Status is an independent project unaffiliated with T3 Code or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.</p>
+    </div>
+    <nav aria-label="Project documents"><a href="../README.md">README and setup</a><a href="../DESIGN.md">Design document</a><a href="what-to-expect.md">What to expect</a></nav>
+  </div>
+</footer>
+
+</body>
+</html>

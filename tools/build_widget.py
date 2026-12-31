@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Build ios-display.js from indicator.html.
+
+The widget HTML is embedded in ios-display.js as a JSON string. Run this after
+editing indicator.html:
+
+    python3 tools/build_widget.py
+
+It rewrites the `var T3_HTML = ...;` line in ios-display.js and leaves the rest
+of the host script alone. `python3 tools/build_widget.py --check` exits non-zero
+if the embedded copy is out of date.
+"""
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HTML = os.path.join(ROOT, "indicator.html")
+HOST = os.path.join(ROOT, "ios-display.js")
+BASES_ARRAY = re.compile(r"""^([ \t]*var\s+bases\s*=\s*)\[(?:\s|,|"[^"]*"|'[^']*')*\](?=\s*;)""", re.M)
+
+
+def widget_html():
+    html = open(HTML, encoding="utf-8").read()
+    html, count = BASES_ARRAY.subn(r"\g<1>__BASES__", html)
+    if count != 1:
+        sys.exit("indicator.html: expected one var bases address array")
+    return html
+
+
+def main():
+    check = "--check" in sys.argv
+    host = open(HOST, encoding="utf-8").read()
+    line = "var T3_HTML = " + json.dumps(widget_html(), ensure_ascii=False) + ";"
+    new, n = re.subn(r"^var T3_HTML = .*;$", lambda m: line, host, count=1, flags=re.M)
+    if n != 1:
+        sys.exit("ios-display.js: no T3_HTML line found")
+    if check:
+        if new != host:
+            sys.exit("ios-display.js is out of date; run python3 tools/build_widget.py")
+        print("ios-display.js is in sync with indicator.html")
+        return
+    open(HOST, "w", encoding="utf-8").write(new)
+    print("wrote ios-display.js")
+
+
+if __name__ == "__main__":
+    main()

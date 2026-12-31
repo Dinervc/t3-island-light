@@ -1,0 +1,512 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+  :root {
+    --amber: #FFB224;
+    --red: #FF5247;
+    --mint: #3DDBB0;
+    --white: #DCE3EE;
+    --gray: #8A93A3;
+    --beat: 2.4s;
+  }
+  html, body {
+    margin: 0 !important; padding: 0 !important; border: 0; width: 100%; height: 80px;
+    overflow: hidden; overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    background: transparent; -webkit-user-select: none; user-select: none;
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  }
+  #stage { position: absolute; top: 0; left: 0; width: 100%; height: 80px; overflow: hidden; pointer-events: none; }
+
+  /* Floating plate: a black capsule around the live island bounds. It never touches the top edge. */
+  #plate {
+    position: absolute; background: #000; border-radius: 999px; opacity: 0;
+    transform: translateY(-14px);
+    transition: transform .32s cubic-bezier(.2,.9,.25,1), opacity .24s cubic-bezier(.4,0,1,1);
+    will-change: transform, opacity;
+  }
+  #plate.on { opacity: 1; transform: translateY(0); }
+  #plate.retract { transition: transform .24s cubic-bezier(.4,0,1,1), opacity .18s linear; transform: translateY(-14px); opacity: 0; }
+
+  .rim {
+    position: absolute; border-radius: 999px; border: 1.5px solid transparent;
+    opacity: 0; pointer-events: none; box-sizing: border-box;
+    transition: opacity .3s ease-in-out; will-change: opacity;
+  }
+  #rim2 { display: none; }
+
+  #sweep {
+    position: absolute; border-radius: 999px; opacity: 0; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.95), transparent);
+    will-change: transform, opacity;
+  }
+
+  #marks {
+    position: absolute; display: flex; align-items: center; gap: 10px; height: 12px;
+    transform: translate(-50%, -50%); opacity: 0; transition: opacity .2s linear;
+    will-change: opacity;
+  }
+  #marks.on { opacity: 1; }
+  .g { display: flex; align-items: center; gap: 3px; height: 12px; }
+  .g svg { width: 8px; height: 8px; display: block; overflow: visible; }
+  .g .n { font-size: 11px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.01em; }
+  .g .n:empty { display: none; }
+  #arc { transform-origin: 4px 4px; animation: spin 1.2s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @keyframes rimPulse { 0% { opacity: .4; } 12% { opacity: 1; } 24% { opacity: .6; } 36% { opacity: 1; } 48% { opacity: .6; } 100% { opacity: .6; } }
+  @keyframes rimSlow { 0% { opacity: .6; } 4% { opacity: 1; } 8% { opacity: .6; } 100% { opacity: .6; } }
+  .rim.pulse { animation: rimPulse var(--beat) infinite; }
+  .rim.slow { animation: rimSlow calc(var(--beat) * 4) infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #plate, #plate.on, #plate.retract, #marks, .rim, .g .n { transition-duration: .2s !important; }
+    #plate, #plate.on, #plate.retract { transform: none !important; }
+    .rim { animation: none !important; }
+    #arc { animation: none !important; }
+    #sweep { display: none !important; }
+  }
+  @media (prefers-contrast: more) {
+    .rim { border-width: 2.5px !important; box-shadow: none !important; }
+    .g svg { transform: scale(1.15); }
+    .g .n { font-size: 12.5px; }
+  }
+
+  /* iPad / edge form: the whole screen border lights up, marks sit in a capsule at the top right. */
+  body.edge, body.edge #stage { height: 100vh; }
+  body.edge #marks { height: 20px; }
+  .w { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1; }
+  .w b { font-weight: 700; }
+
+  /* Desk lamp: the same marks at 40x, centered on a spare screen. */
+  body.lamp, body.lamp #stage { height: 100vh; }
+  body.lamp #marks { gap: 400px; height: 480px; }
+  body.lamp .g { gap: 120px; height: 480px; }
+  body.lamp .g svg { width: 320px; height: 320px; }
+  body.lamp .g .n { font-size: 440px; }
+  body.lamp #plate, body.lamp .rim, body.lamp #sweep { display: none; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="plate"></div>
+    <div id="rimA" class="rim"></div>
+    <div id="rimB" class="rim"></div>
+    <div id="rim2" class="rim"></div>
+    <div id="sweep"></div>
+    <div id="marks"></div>
+  </div>
+  <div id="sr" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
+  <script>
+    // Status server addresses, tried in order. See README, "Addresses".
+    var bases = ["http://localhost:8787"];
+
+    var cfg = { preset: "standard", quietHours: "", doneSeconds: 15, failedMinutes: 15, layout: "auto" };
+    var layout = { island: { x: 157.3, y: 14, w: 125.3, h: 36.7 }, screen: { w: 440, h: 956 }, orientation: "portrait", lowPower: false, cornerRadius: 0 };
+    var state = { running: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
+
+    var plate = document.getElementById("plate");
+    var rimA = document.getElementById("rimA"), rimB = document.getElementById("rimB"), rim2 = document.getElementById("rim2");
+    var sweep = document.getElementById("sweep");
+    var marks = document.getElementById("marks");
+    var sr = document.getElementById("sr");
+
+    var MARK = {
+      waiting: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#FFB224"/></svg>',
+      failed: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#FF5247" stroke-width="1.9" stroke-linecap="round"/></svg>',
+      done: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.2 4.2L3.3 6.3L6.8 1.9" stroke="#3DDBB0" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      running: '<svg viewBox="0 0 8 8" aria-hidden="true"><path id="arc" d="M4 0.8A3.2 3.2 0 1 1 0.8 4" stroke="#DCE3EE" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
+      lost: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.3" fill="none" stroke="#8A93A3" stroke-width="1.4" stroke-dasharray="2 1.6"/></svg>'
+    };
+    var COLOR = { waiting: "#FFB224", failed: "#FF5247", done: "#3DDBB0", running: "#DCE3EE", lost: "#8A93A3" };
+
+    var lastChange = 0, lastState = null;
+    var hostVersion = 0;
+    var waitingSince = 0, failedSince = 0, doneUntil = 0;
+    var lost = false, lostTimer = null;
+    var rimColor = null, rimMode = "", rimTimer = null, sweepTimer = null;
+    var arcDeg = 0, arcTimer = null;
+    var srLast = 0, srPrev = null;
+    var demo = false;
+
+    function num(v) { return Math.max(0, Math.floor(Number(v)) || 0); }
+
+    // ---- layout: the rim hugs the live island pill; the marks float above it ----
+    var edgeForm = false;
+    function applyLayout() {
+      var isl = layout.island, sw = layout.screen.w, sh = layout.screen.h;
+      edgeForm = cfg.layout === "ipad" || cfg.layout === "ipad-narrow" || (cfg.layout === "auto" && sw > 700);
+      document.body.className = cfg.layout === "lamp" ? "lamp" : (edgeForm ? "edge" : "");
+      if (edgeForm) {
+        var cr = layout.cornerRadius || 0;
+        [rimA, rimB].forEach(function (el) {
+          el.style.left = "0"; el.style.top = "0";
+          el.style.width = "100vw"; el.style.height = "100vh";
+          el.style.borderRadius = cr + "px"; el.style.borderWidth = "3px";
+        });
+        rim2.style.left = "6px"; rim2.style.top = "6px";
+        rim2.style.width = (sw - 12) + "px"; rim2.style.height = (sh - 12) + "px";
+        rim2.style.borderRadius = Math.max(0, cr - 6) + "px"; rim2.style.borderWidth = "3px";
+        sweep.style.left = "0"; sweep.style.top = "0";
+        sweep.style.width = sw + "px"; sweep.style.height = "3px";
+        sweep.style.borderRadius = "0";
+        sizePlate();
+        return;
+      }
+      var r = isl.h / 2;
+      // Rim around the island pill itself (never a bigger plate).
+      [rimA, rimB].forEach(function (el) {
+        el.style.left = (isl.x - 1.5) + "px"; el.style.top = (isl.y - 1.5) + "px";
+        el.style.width = (isl.w + 3) + "px"; el.style.height = (isl.h + 3) + "px";
+        el.style.borderRadius = (r + 1.5) + "px";
+      });
+      rim2.style.left = (isl.x - 4.5) + "px"; rim2.style.top = (isl.y - 4.5) + "px";
+      rim2.style.width = (isl.w + 9) + "px"; rim2.style.height = (isl.h + 9) + "px";
+      rim2.style.borderRadius = (r + 4.5) + "px";
+      sweep.style.left = isl.x + "px"; sweep.style.top = isl.y + "px";
+      sweep.style.width = isl.w + "px"; sweep.style.height = isl.h + "px";
+      sweep.style.borderRadius = r + "px";
+      // Marks sit in the strip above the island, on a small floating capsule.
+      marks.style.left = (isl.x + isl.w / 2) + "px";
+      marks.style.top = (isl.y - 7) + "px";
+      sizePlate();
+    }
+
+    function sizePlate() {
+      if (edgeForm) {
+        var sw = layout.screen.w;
+        var w = marks.offsetWidth || 0;
+        var pw = Math.max(36, w + 20), ph = 20;
+        var x = sw / 2 - pw / 2, top = 6;
+        plate.style.left = x + "px"; plate.style.top = top + "px";
+        plate.style.width = pw + "px"; plate.style.height = ph + "px";
+        plate.style.borderRadius = (ph / 2) + "px";
+        marks.style.left = (sw / 2) + "px";
+        marks.style.top = (top + ph / 2) + "px";
+        return;
+      }
+      var isl = layout.island;
+      var w = marks.offsetWidth || 0;
+      var pw = Math.max(16, w + 12), ph = 11;
+      var x = isl.x + isl.w / 2 - pw / 2;
+      var top = Math.max(1, isl.y - 12.5);
+      plate.style.left = x + "px"; plate.style.top = top + "px";
+      plate.style.width = pw + "px"; plate.style.height = ph + "px";
+      plate.style.borderRadius = (ph / 2) + "px";
+    }
+
+    // ---- rim ----
+    var rimActive = null;
+    function setRim(color, mode) {
+      if (color === rimColor && mode === rimMode) return;
+      rimColor = color; rimMode = mode || "";
+      clearTimeout(rimTimer); rimTimer = null;
+      var cur = rimActive, next = cur === rimA ? rimB : rimA;
+      if (color) {
+        next.className = "rim";
+        next.style.transition = "opacity .3s ease-in-out";
+        next.style.borderColor = color;
+        next.style.boxShadow = edgeForm ? ("inset 0 0 24px 0 " + color + "bf") : ("0 0 12px 0 " + color + "bf");
+        next.style.opacity = "0";
+        void next.offsetWidth;
+        if (mode === "pulse") next.className = "rim pulse";
+        else if (mode === "slow") next.className = "rim slow";
+        else if (mode === "steady") next.style.opacity = ".6";
+        else if (mode === "half") next.style.opacity = ".5";
+        else if (mode === "flash") { next.style.opacity = "1"; rimTimer = setTimeout(function () { next.style.opacity = ".5"; }, 300); }
+        else if (mode === "bloom") {
+          next.style.transition = "opacity .06s linear"; next.style.opacity = "1";
+          rimTimer = setTimeout(function () { next.style.transition = "opacity 1.6s ease-out"; next.style.opacity = "0"; }, 60);
+        } else if (mode === "settle") {
+          next.style.transition = "opacity .06s linear"; next.style.opacity = "1";
+          rimTimer = setTimeout(function () { next.style.transition = "opacity 1.6s ease-out"; next.style.opacity = ".6"; }, 60);
+        } else next.style.opacity = "1";
+        if (cur) { cur.className = "rim"; cur.style.opacity = "0"; }
+        rimActive = next;
+      } else {
+        if (cur) { cur.className = "rim"; cur.style.opacity = "0"; }
+        rimActive = null;
+      }
+      rim2.style.display = (mode === "double") ? "block" : "none";
+      if (mode === "double") { rim2.style.borderColor = color; rim2.style.opacity = ".9"; }
+    }
+
+    function sweepOnce() {
+      clearTimeout(sweepTimer);
+      sweep.style.transition = "none";
+      sweep.style.transform = "translateX(-100%)";
+      sweep.style.opacity = "0";
+      void sweep.offsetWidth;
+      sweep.style.transition = "transform .9s linear, opacity .9s linear";
+      sweep.style.transform = "translateX(100%)";
+      sweep.style.opacity = "1";
+      sweepTimer = setTimeout(function () { sweep.style.opacity = "0"; }, 900);
+    }
+
+    // ---- marks ----
+    function renderMarks(items) {
+      var html = "";
+      items.forEach(function (it) {
+        var n = it.count > 9 ? "9+" : (it.count >= 2 ? String(it.count) : "");
+        html += '<div class="g" data-k="' + it.k + '">' + MARK[it.k] + '<span class="n">' + n + "</span></div>";
+      });
+      if (marks.dataset.html !== html) { marks.innerHTML = html; marks.dataset.html = html; sizePlate(); }
+    }
+
+    function quietNow() {
+      if (!cfg.quietHours) return false;
+      var m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(cfg.quietHours);
+      if (!m) return false;
+      var now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+      var a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+      return a <= b ? (mins >= a && mins < b) : (mins >= a || mins < b);
+    }
+
+    function render() {
+      var now = Date.now();
+      var waiting = num(state.waiting), failed = num(state.failed), done = num(state.done), running = num(state.running);
+      var quiet = quietNow();
+      var preset = cfg.preset || "standard";
+      if (preset === "quiet" || quiet) { done = 0; running = 0; }
+
+      var items = [];
+      if (lost) {
+        items = [{ k: "lost", count: 1 }];
+      } else {
+        if (waiting) items.push({ k: "waiting", count: waiting });
+        if (failed) items.push({ k: "failed", count: failed });
+        if (done) items.push({ k: "done", count: done });
+        if (running && items.length < 3) items.push({ k: "running", count: running });
+        if (items.length > 3) items.length = 3;
+      }
+      renderMarks(items);
+
+      var any = items.length > 0;
+      if (any) { plate.className = "on"; marks.className = "on"; }
+      else { plate.className = "retract"; marks.className = ""; }
+
+      // rim: only needs input, failed and done light it
+      if (lost || !any) {
+        setRim(null, "");
+      } else if (waiting) {
+        var age = waitingSince ? (now - waitingSince) / 1000 : 0;
+        var mode = "pulse";
+        if (age > 300) mode = "steady";
+        else if (age > 30) mode = "slow";
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) mode = "double";
+        setRim(COLOR.waiting, mode);
+      } else if (failed) {
+        var fage = failedSince ? (now - failedSince) / 1000 : 0;
+        setRim(fage > 60 ? null : COLOR.failed, fage > 60 ? "" : (fage < 0.5 ? "flash" : "half"));
+      } else if (done) {
+        setRim(COLOR.done, "settle");
+      } else if (running && preset === "ambient") {
+        setRim(COLOR.running, "steady");
+      } else {
+        setRim(null, "");
+      }
+
+      lastState = { running: running, waiting: waiting, failed: failed, done: done };
+
+      // screen reader sentence
+      var parts = [];
+      if (lost) parts.push("connection lost");
+      else {
+        if (waiting) parts.push(waiting + (waiting === 1 ? " chat needs input" : " chats need input"));
+        if (failed) parts.push(failed + (failed === 1 ? " failed" : " failed"));
+        if (done) parts.push(done + " done");
+        if (running) parts.push(running + " running");
+      }
+      var sentence = parts.join(", ") || "all quiet";
+      sr.textContent = sentence;
+
+      // Deep link for a tap on the island: the chat that makes it glow, else the app.
+      var link = "t3code://";
+      if (!lost && (waiting || failed || done) && state.thread && state.environment) {
+        link = "t3code://threads/" + encodeURIComponent(state.environment) + "/" + encodeURIComponent(state.thread);
+      }
+      // The host reads this as a readiness signal, delivery receipt and tap target.
+      document.title = "T3:" + hostVersion + ":" + (any ? link : "");
+    }
+
+    // ---- polling ----
+    var PERIOD = 1000, MIN_GAP = 100, RETRY = 500, HEDGE = 1500, DEADLINE = 5000;
+    var HELD_HEDGE = 6000, HELD_DEADLINE = 25000;
+    var preferred = 0, round = null, nextTimer = null, deadline = DEADLINE, lastRev = 0;
+    var held = true;
+
+    function pollInterval() {
+      var now = Date.now();
+      if (layout.lowPower) return 15000;
+      if (lastChange && now - lastChange < 60000) return 1000;
+      if (state.running || state.waiting) return 3000;
+      return 10000;
+    }
+
+    function startRound() {
+      endRound();
+      if (lostTimer === null) armLostTimer();
+      var r = round = { start: Date.now(), tried: [], pending: [], timers: [] };
+      var h = held ? HELD_HEDGE : HEDGE, d = held ? HELD_DEADLINE : DEADLINE;
+      ask(r, preferred);
+      r.timers.push(setTimeout(function () { askOther(r); }, h));
+      r.timers.push(setTimeout(function () {
+        deadline = d * 2;
+        endRound();
+        startRound();
+      }, deadline));
+    }
+
+    function endRound() {
+      clearTimeout(nextTimer);
+      var r = round; round = null;
+      if (!r) return;
+      r.timers.forEach(clearTimeout);
+      var stalled = r.pending.length > 0;
+      r.pending.slice().forEach(function (s) { drop(r, s); });
+      if (stalled) window.stop();
+    }
+
+    function drop(r, s) {
+      s.onload = s.onerror = null;
+      s.remove();
+      r.pending = r.pending.filter(function (x) { return x !== s; });
+    }
+
+    function ask(r, base) {
+      if (r !== round || r.tried.indexOf(base) >= 0) return;
+      r.tried.push(base);
+      var s = document.createElement("script");
+      s.request = { round: r, base: base };
+      s.onload = s.onerror = function () {
+        drop(r, s);
+        if (r !== round) return;
+        askOther(r);
+        if (!r.pending.length) { endRound(); nextTimer = setTimeout(startRound, RETRY); }
+      };
+      s.src = bases[base] + "/t3status.js?since=" + lastRev + "&t=" + Date.now();
+      r.pending.push(s);
+      document.head.appendChild(s);
+    }
+
+    function askOther(r) {
+      for (var i = 0; i < bases.length; i++) if (r.tried.indexOf(i) < 0) { ask(r, i); return; }
+    }
+
+    function armLostTimer() {
+      clearTimeout(lostTimer);
+      // The server holds a quiet request for 20 s, so allow more than that
+      // before treating silence as a lost connection.
+      lostTimer = setTimeout(function () { lost = true; render(); }, 30000);
+    }
+
+    function validStatus(d) {
+      if (!d || typeof d !== "object" || Array.isArray(d)) return false;
+      if (d.thread !== undefined && typeof d.thread !== "string") return false;
+      if (d.environment !== undefined && typeof d.environment !== "string") return false;
+      return ["running", "waiting", "failed", "done", "total", "updated", "rev", "oldestWaiting"].every(function (key) {
+        return Object.prototype.hasOwnProperty.call(d, key) && Number.isSafeInteger(d[key]) && d[key] >= 0;
+      });
+    }
+
+    function applyState(d) {
+      var now = Date.now();
+      armLostTimer();
+      lost = d.updated === 0;
+      var prev = state;
+      state = d;
+      if (state.rev !== lastRev) { lastRev = state.rev; lastChange = now; }
+      if (state.waiting) {
+        if (!prev.waiting || state.oldestWaiting < 2) waitingSince = now - (state.oldestWaiting || 0) * 1000;
+      }
+      if (!state.waiting) waitingSince = 0;
+      if (state.failed && !prev.failed) failedSince = now;
+      if (!state.failed) failedSince = 0;
+      if (state.done && !prev.done) doneUntil = now + (cfg.doneSeconds || 15) * 1000;
+      render();
+    }
+
+    window.t3status = function (d) {
+      if (demo) return;
+      var s = document.currentScript;
+      var req = s && s.request;
+      if (!req || req.round !== round || !validStatus(d)) return;
+      preferred = req.base;
+      deadline = held ? HELD_DEADLINE : DEADLINE;
+      var elapsed = Date.now() - req.round.start;
+      var sameRev = d.rev === lastRev;
+      if (elapsed < 300 && sameRev) held = false; else if (elapsed >= 300) held = true;
+      drop(req.round, s);
+      endRound();
+      applyState(d);
+      var wait = held ? MIN_GAP : Math.max(MIN_GAP, req.round.start + pollInterval() - Date.now());
+      nextTimer = setTimeout(startRound, wait);
+    };
+
+    function wake() {
+      if (demo) return;
+      window.scrollTo(0, 0);
+      if (document.hidden) return;
+      if (!round || Date.now() - round.start > (held ? HELD_DEADLINE : pollInterval())) startRound();
+    }
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) wake(); });
+    ["pageshow", "focus", "online"].forEach(function (e) { window.addEventListener(e, wake); });
+    window.addEventListener("scroll", function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
+
+    // The arc spins with a CSS animation (compositor-driven, vsync smooth).
+    // Re-render once a second so the attention fade (pulse -> slow -> steady) advances.
+    setInterval(function () { if (!demo) render(); }, 1000);
+
+    // ---- host API ----
+    window.t3Layout = function (l, version) {
+      if (!l) return;
+      if (l.island) layout.island = { x: +l.island.x, y: +l.island.y, w: +l.island.w, h: +l.island.h };
+      if (l.screen) layout.screen = { w: +l.screen.w, h: +l.screen.h };
+      if (l.orientation) layout.orientation = l.orientation;
+      if (l.lowPower !== undefined) layout.lowPower = !!l.lowPower;
+      if (l.cornerRadius !== undefined) layout.cornerRadius = +l.cornerRadius || 0;
+      applyLayout();
+      if (version !== undefined) hostVersion = version;
+      render();
+    };
+    window.t3Config = function (c) {
+      if (!c) return;
+      for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) cfg[k] = c[k];
+      if (cfg.layout === "lamp") document.body.className = "lamp";
+      render();
+    };
+
+    // ---- demo mode: ?demo=waiting:1,running:2 ----
+    (function () {
+      var q = new URLSearchParams(location.search);
+      if (q.get("layout") === "lamp") document.body.className = "lamp";
+      ["preset", "quietHours", "layout"].forEach(function (k) { if (q.get(k)) cfg[k] = q.get(k); });
+      var d = q.get("demo");
+      if (!d) return;
+      demo = true;
+      var st = { running: 0, waiting: 0, failed: 0, done: 0, updated: 1, rev: 1, oldestWaiting: 0 };
+      d.split(",").forEach(function (p) {
+        var kv = p.split(":"), k = kv[0], v = num(kv[1]);
+        if (k === "input" || k === "needs-input") k = "waiting";
+        if (k in st) st[k] = v;
+      });
+      state = st;
+      if (st.waiting) waitingSince = Date.now();
+      if (st.failed) failedSince = Date.now();
+      if (q.get("lost") === "1") lost = true;
+      applyLayout();
+      render();
+    })();
+
+    applyLayout();
+    render();
+    if (!demo) {
+      if (document.readyState === "complete") wake();
+      else window.addEventListener("load", function () { setTimeout(wake, 0); });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Read-only T3 Code status server for the phone status widget."""
+import argparse
+import json
+import logging
+import os
+import signal
+import sqlite3
+import subprocess
+import threading
+import time
+from contextlib import closing
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HOME = Path.home() / ".t3"
+T3 = HOME / "bin/t3"
+INDEX = HOME / "userdata/statev2.sqlite"
+PROJECT = Path(__file__).resolve().parent.parent
+POLL_SECONDS = 0.5
+CLI_BUDGET_SECONDS = 2.0
+RECHECK_SECONDS = 3.0
+STALE_SECONDS = 5.0
+DONE_PULSE_SECONDS = 15.0
+DONE_WINDOW_SECONDS = 86400.0
+DONE_STATE = HOME / "t3status-done.json"
+FAILED_SECONDS = 900.0
+HOLD_SECONDS = 20.0
+KEY = ""
+
+# Same visible chats as "thread list" in this scratch project. A completed
+# run can still have background tasks, and a queued turn can follow a live one.
+QUERY = """
+SELECT t.thread_id, r.run_id, r.status, r.completed_at,
+       EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests q
+               WHERE q.thread_id=t.thread_id AND q.status='pending') AS pending,
+       CASE WHEN r.status='running' THEN EXISTS (
+           SELECT 1 FROM orchestration_v2_projection_turn_items i
+           WHERE i.thread_id=t.thread_id AND i.run_id=r.run_id
+             AND i.status IN ('pending','running','waiting')
+             AND i.type='dynamic_tool'
+             AND json_extract(i.payload_json,'$.toolName') IN
+                 ('t3_thread_wait','mcp__t3_code__t3_thread_wait')
+       ) END AS blocked,
+       t.updated_at,
+       json_extract(t.payload_json,'$.lastVisitedAt') AS visited
+FROM orchestration_v2_projection_threads t
+JOIN projection_projects p ON p.project_id=t.project_id
+LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
+    SELECT run_id FROM orchestration_v2_projection_runs
+    WHERE thread_id=t.thread_id AND status NOT IN ('queued','rolled_back')
+    ORDER BY (completed_at IS NULL) DESC, ordinal DESC LIMIT 1
+)
+WHERE p.workspace_root=? AND p.deleted_at IS NULL AND p.archived_at IS NULL
+  AND t.deleted_at IS NULL AND t.archived_at IS NULL
+  AND json_extract(t.payload_json,'$.lineage.relationshipToParent') IS NOT 'subagent'
+  AND json_extract(t.payload_json,'$.lineage.sideChat') IS NOT 1
+  AND json_extract(t.payload_json,'$.lineage.workflowStep') IS NOT 1
+  AND json_extract(t.payload_json,'$.handoff.state') IS NOT 'departed'
+"""
+
+_db = None
+_db_version = None
+_last_rows = None
+
+
+def read_index():
+    # Keep one read-only connection so PRAGMA data_version can tell us whether
+    # anything was written since the last query.
+    global _db, _db_version, _last_rows
+    try:
+        if _db is None:
+            _db = sqlite3.connect(INDEX.as_uri() + "?mode=ro", uri=True, timeout=0.25)
+        version = _db.execute("PRAGMA data_version").fetchone()[0]
+        if version == _db_version and _last_rows is not None:
+            return _last_rows
+        rows = _db.execute(QUERY, (str(PROJECT),)).fetchall()
+        _db_version = version
+        _last_rows = rows
+        return rows
+    except sqlite3.Error:
+        _db = None
+        _db_version = None
+        _last_rows = None
+        raise
+
+
+def show_thread(tid, timeout):
+    # Only one refresh worker. Never wait for pipe EOF after a timeout.
+    proc = subprocess.Popen(
+        [T3, "thread", "show", tid, "--messages", "0", "--json"],
+        cwd=PROJECT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=0.5)
+        raise
+    finally:
+        proc.stdout.close()
+    if proc.returncode:
+        raise RuntimeError("T3 thread show failed")
+    return json.loads(out)["thread"]
+
+
+def encode(running=0, waiting=0, failed=0, done=0, total=0, updated=0, rev=0, oldest_waiting=0, thread="", environment=""):
+    return json.dumps(dict(running=running, waiting=waiting, failed=failed,
+                           done=done, total=total, updated=updated,
+                           rev=rev, oldestWaiting=oldest_waiting,
+                           thread=thread, environment=environment),
+                      separators=(",", ":")).encode()
+
+
+def environment_id():
+    try:
+        return (HOME / "userdata" / "environment-id").read_text().strip()
+    except OSError:
+        return ""
+
+
+_cache = (0.0, encode())
+_checks = {}
+_wait_checks = {}
+_done_until = {}
+_done_pending = {}
+_done_loaded = False
+_rev = 0
+_signature = None
+_cond = threading.Condition()
+
+
+def _load_done_pending():
+    global _done_loaded
+    if _done_loaded:
+        return
+    _done_loaded = True
+    try:
+        for item in json.loads(DONE_STATE.read_text()):
+            if isinstance(item, list) and len(item) == 2:
+                _done_pending[(str(item[0]), str(item[1]))] = True
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _save_done_pending():
+    try:
+        DONE_STATE.write_text(json.dumps([[k[0], k[1]] for k in _done_pending]))
+    except OSError:
+        pass
+
+
+def live_status(tid, rid, timeout):
+    thread = show_thread(tid, timeout)
+    if thread["threadId"] != tid:
+        return None
+    if (thread.get("pendingRequestCount") or thread.get("waitingForInput")
+            or thread.get("blockedOnThreadWait")):
+        return "waiting"
+    if thread.get("status") == "running" and thread.get("activeRunId") == rid:
+        return "running"
+    # Waiting on a background task is work in progress, not a request for you.
+    if thread.get("status") == "waiting" and thread.get("pendingBackgroundTasks"):
+        return "running"
+    return None
+
+
+def check_runs(candidates, previous, start, timeout):
+    # Both queues share the refresh start time. Within each, check the oldest
+    # attempt first, including failures, and drop runs no longer in the queue.
+    checks = {key: previous.get(key, (float("-inf"), None)) for key in candidates}
+    for key in sorted(checks, key=lambda k: checks[k][0]):
+        if start - checks[key][0] < RECHECK_SECONDS:
+            break
+        remaining = start + CLI_BUDGET_SECONDS - time.monotonic()
+        if remaining < 0.2:
+            break
+        try:
+            status = live_status(*key, timeout=min(timeout, remaining))
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            logging.warning("T3 run check failed (%s)", type(exc).__name__)
+            status = None
+        checks[key] = (time.monotonic(), status)
+    return checks
+
+
+def _age(updated_at, wall):
+    if not updated_at:
+        return None
+    try:
+        return max(0.0, wall - datetime.fromisoformat(updated_at.replace("Z", "+00:00")).timestamp())
+    except (ValueError, TypeError):
+        return None
+
+
+def refresh_summary():
+    global _cache, _checks, _wait_checks, _done_until, _rev, _signature
+    _load_done_pending()
+    done_changed = False
+    start = time.monotonic()
+    rows = read_index()
+    wall = time.time()
+    candidates = []
+    recent = []
+    for row in rows:
+        tid, rid, status, completed, pending, blocked = row[:6]
+        if pending or blocked or not rid:
+            continue
+        key = (tid, rid)
+        if status == "running" and completed is None:
+            candidates.append(key)
+        elif status == "completed":
+            checked, state = _checks.get(key, (0, None))
+            if state == "running" and start - checked < STALE_SECONDS and key not in _done_pending:
+                _done_pending[key] = True
+                done_changed = True
+            # A completed run can still be waiting on a background task.
+            age = _age(completed, wall)
+            if age is not None and age <= 900:
+                recent.append(key)
+
+    _checks = check_runs(candidates, _checks, start, timeout=1.5)
+    _wait_checks = check_runs(recent, _wait_checks, start, timeout=1.0)
+    now = time.monotonic()
+    running = oldest = 0
+    done = {}
+    waiting_ids = []
+    failed_ids = []
+    done_ids = []
+    for row in rows:
+        tid, rid, status, completed, pending, blocked = row[:6]
+        updated_at = row[6] if len(row) > 6 else None
+        visited_at = row[7] if len(row) > 7 else None
+        key = (tid, rid)
+        checks = _wait_checks if status == "completed" else _checks
+        checked, state = checks.get(key, (0, None))
+        if now - checked >= STALE_SECONDS:
+            state = None
+        if pending or blocked or status == "waiting" or state == "waiting":
+            waiting_ids.append(tid)
+            oldest = max(oldest, _age(updated_at, wall) or 0)
+        elif state == "running":
+            running += 1
+        elif status == "completed" and rid:
+            # Done stays until the chat is visited after it finished.
+            comp_ts = _age(completed, wall)
+            vis_ts = _age(visited_at, wall)
+            visited = vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts
+            if visited:
+                if key in _done_pending:
+                    _done_pending.pop(key, None)
+                    done_changed = True
+            else:
+                if key not in _done_pending and comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS:
+                    _done_pending[key] = True
+                    done_changed = True
+                if key in _done_pending:
+                    done[key] = True
+                    done_ids.append(tid)
+        elif status == "failed" and completed:
+            try:
+                if datetime.fromisoformat(completed.replace("Z", "+00:00")).timestamp() >= wall - FAILED_SECONDS:
+                    failed_ids.append(tid)
+            except (ValueError, TypeError):
+                pass
+
+    current = {(row[0], row[1]) for row in rows if row[2] == "completed" and row[1]}
+    threads = {row[0] for row in rows}
+    for key in list(_done_pending):
+        if key[0] in threads and key not in current:
+            _done_pending.pop(key, None)
+            done_changed = True
+    if done_changed:
+        _save_done_pending()
+
+    _done_until = done
+    counts = (running, len(waiting_ids), len(failed_ids), len(done_ids), len(rows))
+    thread = (waiting_ids or failed_ids or done_ids or [""])[0]
+    signature = (*counts, int(oldest), thread)
+    environment = environment_id()
+    with _cond:
+        changed = signature != _signature
+        rev = _rev + 1 if changed else _rev
+        body = encode(*counts, updated=int(wall), rev=rev, oldest_waiting=int(oldest),
+                      thread=thread, environment=environment)
+        _cache = (start + STALE_SECONDS, body)
+        _signature = signature
+        _rev = rev
+        if changed:
+            _cond.notify_all()
+    return body
+
+
+def summary():
+    with _cond:
+        expires, body = _cache
+        rev = _rev
+    # Enforce expiry here even if the worker itself is stalled. The widget
+    # treats every successful JSONP callback as fresh.
+    return body if time.monotonic() < expires else encode(rev=rev)
+
+
+def wait_for_change(since, timeout=HOLD_SECONDS):
+    with _cond:
+        _cond.wait_for(lambda: since != _rev, timeout)
+        return summary()
+
+
+def refresh_loop():
+    while True:
+        try:
+            refresh_summary()
+        except Exception as exc:
+            logging.warning("T3 status refresh failed (%s)", type(exc).__name__)
+        time.sleep(POLL_SECONDS)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path not in ("/t3status.json", "/status", "/t3status.js"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        query = parse_qs(parsed.query)
+        if KEY and (query.get("key") or [""])[0] != KEY:
+            self.send_response(403)
+            self.end_headers()
+            return
+        since = (query.get("since") or [None])[0]
+        if since is not None and since.isdigit():
+            body = wait_for_change(int(since))
+        else:
+            body = summary()
+        if path == "/t3status.js":
+            body = b"t3status(" + body + b");"
+            content_type = "application/javascript"
+        else:
+            content_type = "application/json"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def main():
+    global PROJECT, DONE_PULSE_SECONDS, FAILED_SECONDS, KEY
+    ap = argparse.ArgumentParser(description="Read-only T3 Code status server for the phone status widget.")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--project", default=str(PROJECT), help="T3 Code project folder (default: parent of this script's folder)")
+    ap.add_argument("--done-seconds", type=float, default=DONE_PULSE_SECONDS)
+    ap.add_argument("--failed-minutes", type=float, default=FAILED_SECONDS / 60)
+    ap.add_argument("--key", default="", help="optional access key required as ?key=")
+    args = ap.parse_args()
+    PROJECT = Path(args.project).resolve()
+    DONE_PULSE_SECONDS = args.done_seconds
+    FAILED_SECONDS = args.failed_minutes * 60
+    KEY = args.key
+    threading.Thread(target=refresh_loop, daemon=True).start()
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

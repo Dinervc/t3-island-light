@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=440">
+<title>Status indicator</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:440px;font-family:-apple-system,"SF Pro Text","SF Pro",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.dark{--ink:#fff;--input:#FF9F0A;--fail:#FF453A;--idle:.55;background:linear-gradient(160deg,#1B2440,#0D1020 55%,#2A1730)}
+.light{--ink:#000;--input:#C25E00;--fail:#D70015;--idle:.6;background:linear-gradient(160deg,#EAF0F7,#F6EFE8 55%,#DDE7F0)}
+section{color:var(--ink);padding-bottom:20px}
+.top{position:relative;height:104px}
+.island{position:absolute;left:157px;top:14px;width:126px;height:37px;border-radius:19px;background:#000}
+.ear{position:absolute;left:0;top:0;width:156px;height:62px}
+.time{position:absolute;left:0;right:0;top:22px;text-align:center;font-size:17px;line-height:22px;font-weight:600;letter-spacing:-.43px}
+.ind{position:absolute;left:0;right:0;top:9px;height:13px;display:flex;justify-content:center;gap:10px;
+ font-size:11px;line-height:13px;font-weight:600;letter-spacing:.06px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.s{display:flex;align-items:center;gap:3.5px}
+svg{width:8px;height:8px;fill:none;stroke-linecap:round;overflow:visible}
+.w{stroke:var(--ink);stroke-width:1.5}
+.n{fill:var(--input)}
+.f{stroke:var(--fail);stroke-width:1.75}
+.i{fill:var(--ink)}
+.idle{opacity:var(--idle)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);row-gap:14px}
+.grid .ear{position:relative;width:auto;height:48px}
+h2{font-size:11px;line-height:13px;font-weight:500;opacity:.6;padding:16px 20px 6px}
+.tally{gap:3px;align-items:center}
+.ci{color:var(--input)}.cf{color:var(--fail)}.more{opacity:.6}.b{gap:4px}
+</style>
+<svg style="position:absolute;width:0;height:0"><defs>
+<path id="w" d="M4 1A3 3 0 1 0 7 4"/><circle id="n" cx="4" cy="4" r="3.5"/>
+<path id="f" d="M1.75 1.75l4.5 4.5M6.25 1.75l-4.5 4.5"/><circle id="i" cx="4" cy="4" r="1.75"/>
+</defs></svg>
+<body><script>
+const g=k=>`<svg class="${k}" viewBox="0 0 8 8"><use href="#${k}"/></svg>`,
+s=(k,t)=>`<span class="s ${k=='i'?'idle':''}">${g(k)}${t}</span>`,
+ear=(h,c='')=>`<div class="ear"><div class="ind ${c}">${h}</div><div class="time">9:41</div></div>`,
+three=s('n',1)+s('f',1)+s('w',2);
+for(const t of['dark','light'])document.body.insertAdjacentHTML('beforeend',`<section class="${t}">
+<div class="top">${ear(three)}<div class="island"></div></div>
+<h2>A. Marks (recommended)</h2><div class="grid">${ear(s('w','2 working'))+ear(s('n','1 needs input'))+ear(s('f','1 failed'))+ear(s('i','3 idle'))+ear(s('n',1)+s('w',2))+ear(three)}</div>
+<h2>B. Headline</h2><div class="grid">${ear('2 working')+ear('<span class="ci">1 needs input</span><span class="more">+2</span>','b')+ear('<span class="cf">1 failed</span><span class="more">+3</span>','b')}</div>
+<h2>C. Tally</h2><div class="grid">${ear(g('w')+g('w'),'tally')+ear(g('n')+g('w')+g('w'),'tally')+ear(g('n')+g('f')+g('w')+g('w'),'tally')}</div>
+</section>`)
+</script></body></html>
