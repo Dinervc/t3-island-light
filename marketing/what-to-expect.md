@@ -1,6 +1,6 @@
-# What to expect from T3 Status
+# What to expect from T3 Island Light
 
-T3 Status shows whether an AI coding chat in T3 Code needs you, without opening
+T3 Island Light shows whether an AI coding chat in T3 Code needs you, without opening
 the app. It is a status light. It does not manage chats, and you cannot answer
 from it.
 
@@ -108,5 +108,5 @@ IDs by default. The supplied widget cannot connect if you enable `--key`.
 [MIT](../LICENSE). Keep the copyright and permission notices in all copies
 or substantial portions of the software. It comes without any warranty.
 
-T3 Status is independent of T3 Code and Apple. iPhone, iPad and Dynamic Island
+T3 Island Light is independent of T3 Code and Apple. iPhone, iPad and Dynamic Island
 are trademarks of Apple Inc.

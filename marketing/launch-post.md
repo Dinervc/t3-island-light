@@ -1,6 +1,6 @@
-# T3 Status, a small status light for T3 Code
+# T3 Island Light, a small status light for T3 Code
 
-T3 Status is an independent, unofficial third-party project that shows
+T3 Island Light is an independent, unofficial third-party project that shows
 whether a coding chat needs you without opening T3 Code.
 
 Look for a small mark above the iPhone’s Dynamic Island.
@@ -44,5 +44,5 @@ See the [setup guide](../README.md) and [what to expect](what-to-expect.md).
 The [MIT License](../LICENSE) requires keeping the copyright and permission
 notices in all copies or substantial portions of the software.
 
-T3 Status is unaffiliated with T3 Code or Apple. iPhone, iPad and Dynamic
+T3 Island Light is unaffiliated with T3 Code or Apple. iPhone, iPad and Dynamic
 Island are trademarks of Apple Inc.

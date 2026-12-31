@@ -1,12 +1,12 @@
-# T3 Status
+# T3 Island Light
 
 **See whether an AI coding chat needs you, without opening the app.**
 
-T3 Status is a compact status indicator for T3 Code, an AI coding chat app. It
+T3 Island Light is a compact status indicator for T3 Code, an AI coding chat app. It
 draws shape-coded marks and a rim light around the iPhone's Dynamic Island. When
 nothing is happening, it draws nothing.
 
-![T3 Status: the island with an amber rim and three marks above it — needs input, failed and done](docs/screenshot-iphone.png)
+![T3 Island Light: the island with an amber rim and three marks above it — needs input, failed and done](docs/screenshot-iphone.png)
 
 *Demo render: needs input, failed and done at once.*
 
@@ -14,7 +14,7 @@ nothing is happening, it draws nothing.
 
 ## Supported and tested
 
-T3 Status supports **iOS and iPadOS 27.0–27.2.1**. We tested it on iPhone 17
+T3 Island Light supports **iOS and iPadOS 27.0–27.2.1**. We tested it on iPhone 17
 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5) (iPadOS 27.0). Other devices
 are untested. See [SUPPORT.md](SUPPORT.md) for the full support matrix.
 
@@ -65,7 +65,7 @@ the pill looks expanded based on its size.
 <details>
 <summary>All states in one image</summary>
 
-![T3 Status in every state: idle, running, needs input, failed, done, connection lost and mixed](docs/states.png)
+![T3 Island Light in every state: idle, running, needs input, failed, done, connection lost and mixed](docs/states.png)
 
 </details>
 
@@ -111,7 +111,7 @@ this folder's direct parent:
 
 ```
 my-project/          <- workspace root of a T3 Code project
-└── t3-status/       <- this repository
+└── t3-island-light/       <- this repository
 ```
 
 > [!IMPORTANT]
@@ -291,5 +291,5 @@ The shapes build on the "Marks" variant of an [early mockup](mockup.png).
 [MIT](LICENSE). Keep the copyright and permission notices in all copies or
 substantial portions of the software.
 
-T3 Status is an independent, unofficial third-party project. It is unaffiliated
+T3 Island Light is an independent, unofficial third-party project. It is unaffiliated
 with T3 Code or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.

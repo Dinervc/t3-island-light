@@ -1,6 +1,6 @@
-# T3 Status design
+# T3 Island Light design
 
-T3 Status answers one question at a glance. **Does a chat need me?**
+T3 Island Light answers one question at a glance. **Does a chat need me?**
 
 ## Current behavior
 

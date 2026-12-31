@@ -67,7 +67,7 @@ header span { font-size: 22px; letter-spacing: -.02em; color: #b5bed7; }
 .label b { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px; }
 .label span { font-size: 17px; color: #bfc6d8; }
 img { order: -1; width: 300px; height: 98px; object-fit: cover; border-radius: 16px; }
-</style><header><h1>T3 Status</h1><span>State guide</span></header>''' + "".join(rows)
+</style><header><h1>T3 Island Light</h1><span>State guide</span></header>''' + "".join(rows)
 
 tmp = os.path.join(ROOT, "docs", ".states-sheet.html")
 open(tmp, "w", encoding="utf-8").write(html)

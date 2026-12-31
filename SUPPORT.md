@@ -1,4 +1,4 @@
-# T3 Status support and compatibility
+# T3 Island Light support and compatibility
 
 The display script targets **iOS and iPadOS 27.0–27.2.1**, the range supported by
 its script host. The browser widget works in any modern browser on the computer
@@ -34,7 +34,7 @@ On iPhone or iPad, you also need both of the following.
 
 ## Known limitations
 
-- T3 Status monitors one T3 Code project at a time.
+- T3 Island Light monitors one T3 Code project at a time.
 - The indicator shows no chat titles, message content, progress bars or usage
   statistics. It makes no sounds and cannot send replies.
 - The server listens on `127.0.0.1` by default. For mobile access, use `--host`
