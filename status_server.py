@@ -45,7 +45,8 @@ SELECT t.thread_id, r.run_id, r.status, r.completed_at,
                  ('t3_thread_wait','mcp__t3_code__t3_thread_wait')
        ) END AS blocked,
        t.updated_at,
-       json_extract(t.payload_json,'$.lastVisitedAt') AS visited
+       json_extract(t.payload_json,'$.lastVisitedAt') AS visited,
+       json_extract(t.payload_json,'$.settledAt') AS settled
 FROM orchestration_v2_projection_threads t
 JOIN projection_projects p ON p.project_id=t.project_id
 LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
@@ -237,6 +238,7 @@ def refresh_summary():
         tid, rid, status, completed, pending, blocked = row[:6]
         updated_at = row[6] if len(row) > 6 else None
         visited_at = row[7] if len(row) > 7 else None
+        settled_at = row[8] if len(row) > 8 else None
         key = (tid, rid)
         checks = _wait_checks if status == "completed" else _checks
         checked, state = checks.get(key, (0, None))
@@ -248,10 +250,12 @@ def refresh_summary():
         elif state == "running":
             running += 1
         elif status == "completed" and rid:
-            # Done stays until the chat is visited after it finished.
+            # Done stays until the chat is visited or settled after it finished.
             comp_ts = _age(completed, wall)
             vis_ts = _age(visited_at, wall)
-            visited = vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts
+            set_ts = _age(settled_at, wall)
+            visited = (vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts) or \
+                      (set_ts is not None and comp_ts is not None and set_ts <= comp_ts)
             if visited:
                 if key in _done_pending:
                     _done_pending.pop(key, None)
