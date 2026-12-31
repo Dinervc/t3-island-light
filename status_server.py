@@ -298,10 +298,14 @@ def refresh_summary():
             set_ts = _age(settled_at, wall)
             visited = (vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts) or \
                       (set_ts is not None and comp_ts is not None and set_ts <= comp_ts)
+            checked_w, state_w = _wait_checks.get(key, (0, "unknown"))
+            if now - checked_w >= STALE_SECONDS:
+                state_w = "unknown"
+            confirmed = state_w is None
             if visited:
                 _done_pending.discard(key)
             else:
-                if key in previous_live or (comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS):
+                if key in previous_live or (confirmed and comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS):
                     _done_pending.add(key)
                 if key in _done_pending:
                     done[key] = True
