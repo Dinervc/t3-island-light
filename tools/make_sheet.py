@@ -16,8 +16,8 @@ STATES = [
     ("idle", "Idle", "Nothing to report. The island stays dark."),
     ("running", "Running", "A blue arc spins while a run is active."),
     ("needs-input", "Needs input", "The indigo rim pulses when a chat needs you."),
-    ("failed", "Failed", "A red cross appears and the rim flashes once."),
-    ("done", "Done", "The green rim stays lit until you visit the chat."),
+    ("failed", "Failed", "A red cross appears; the rim can flash once, then goes dark after about a minute."),
+    ("done", "Done", "The green rim stays lit until you visit or settle the chat, or a newer run replaces it."),
     ("lost", "Connection lost", "A dashed ring replaces the chat marks."),
     ("mixed", "Mixed", "Up to three marks appear in priority order."),
 ]

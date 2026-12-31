@@ -38,7 +38,7 @@ CLI may lead you to a different chat. If either ID is missing, the link opens
 the app. The host skips taps when the island’s size suggests it is
 expanded.
 
-**On an iPad,** the rim follows the screen border. Its contrast depends on
+**On an iPad with a screen wider than 700 pt,** the rim follows the screen border. Its contrast depends on
 the content behind it. The marks sit in a capsule at the top center.
 
 ## What it needs
