@@ -6,9 +6,9 @@ T3 Status is a compact status indicator for T3 Code, an AI coding chat app. It
 draws shape-coded marks and a rim light around the iPhone's Dynamic Island. When
 nothing is happening, it draws nothing.
 
-![White running arc above the Dynamic Island](docs/screenshot-iphone.png)
+![T3 Status: the island with an amber rim and three marks above it — needs input, failed and done](docs/screenshot-iphone.png)
 
-*Demo render of the widget with one running chat.*
+*Demo render: needs input, failed and done at once.*
 
 [States](#what-it-shows) · [How it works](#how-it-works) · [Run the server](#run-the-server) · [Run the widget](#run-the-widget) · [Addresses](#addresses) · [Development](#development) · [Design](#design)
 
