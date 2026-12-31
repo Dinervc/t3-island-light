@@ -60,7 +60,7 @@ for context.
 
 1. **Color is a request.** The proposal reserved color for states that concern you.
 2. **Every state has its own shape.** Color never carries meaning alone.
-3. **The island docks to the bezel.** A black plate joins the two and gives the marks a background we control.
+3. **The island docks to the bezel.** A black plate joins the two and gives the marks a background the widget controls.
 4. **Attention fades, information stays.** Motion announces a change, then stops. The mark remains.
 5. **Silence must be trustworthy.** A lost connection may never look like "all quiet".
 

@@ -20,8 +20,9 @@ mobile device or script host. Demo mode also works without a server.
 
 The iPhone and iPad overlay requires a [separate script host](#on-an-iphone)
 that targets **iOS and iPadOS 27.0–27.2.1**. The host is not included.
-We tested only iPhone 17 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5)
-(iPadOS 27.0). See [SUPPORT.md](SUPPORT.md) for the full support matrix.
+Tested only on iPhone 17 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5)
+(iPadOS 27.0); other devices and versions are untested. See
+[SUPPORT.md](SUPPORT.md) for the full support matrix.
 
 ## What it shows
 

@@ -70,7 +70,7 @@ _last_rows = None
 
 
 def read_index():
-    # Keep one read-only connection so PRAGMA data_version can tell us whether
+    # Keep one read-only connection so PRAGMA data_version can tell whether
     # anything was written since the last query.
     global _db, _db_version, _last_rows
     try:
