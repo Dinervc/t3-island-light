@@ -16,8 +16,9 @@ class StatusServerTests(unittest.TestCase):
         server._checks = {}
         server._wait_checks = {}
         server._done_until = {}
-        server._done_pending = {}
-        server._done_loaded = True
+        server._done_pending = set()
+        server._live_completed = set()
+        server._done_loaded = None
         server._cache = (0, server.encode())
         server._rev = 0
         server._signature = None
@@ -136,16 +137,80 @@ class StatusServerTests(unittest.TestCase):
                 for tid in ("background", "question")]
         replies = [dict(threadId="background", status="waiting", pendingBackgroundTasks=["task"]),
                    dict(threadId="question", waitingForInput=True)]
+        finished = [dict(threadId=tid, status="completed") for tid in ("background", "question")]
         with patch.object(server, "read_index", return_value=rows), \
-                patch.object(server, "show_thread", side_effect=replies) as show, \
+                patch.object(server, "show_thread", side_effect=replies * 2 + finished) as show, \
+                patch.object(server.time, "monotonic", return_value=10) as clock, \
                 patch.object(server.time, "time", return_value=1735689612) as wall:
             status = json.loads(server.refresh_summary())
             self.assertEqual((status["running"], status["waiting"], status["done"]), (1, 1, 0))
             self.assertEqual((status["thread"], status["oldestWaiting"]), ("question", 11))
             wall.return_value += 901
+            clock.return_value += 901
+            status = json.loads(server.refresh_summary())
+            self.assertEqual((status["running"], status["waiting"], status["done"]), (1, 1, 0))
+            self.assertEqual(show.call_count, 4)
+            clock.return_value += server.RECHECK_SECONDS
+            self.assertEqual(json.loads(server.refresh_summary())["done"], 2)
+            clock.return_value += server.RECHECK_SECONDS
             self.assertEqual(json.loads(server.refresh_summary())["done"], 2)
             self.assertEqual(server._wait_checks, {})
-            self.assertEqual(show.call_count, 2)
+            self.assertEqual(show.call_count, 6)
+
+    def test_background_survives_restart_and_failed_recheck(self):
+        rows = [("chat", "r", "completed", "2025-01-01T00:00:00Z", False, False)]
+        replies = ["running", subprocess.TimeoutExpired("t3", 1), "running", None]
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server, "live_status", side_effect=replies), \
+                patch.object(server.time, "monotonic", return_value=10) as clock, \
+                patch.object(server.time, "time", return_value=1735689601) as wall:
+            self.assertEqual(json.loads(server.refresh_summary())["running"], 1)
+            server._done_loaded = None
+            wall.return_value += server.DONE_WINDOW_SECONDS
+            with patch.object(server, "CLI_BUDGET_SECONDS", 0):
+                self.assertEqual(json.loads(server.refresh_summary())["done"], 0)
+            with self.assertLogs(level="WARNING"):
+                self.assertEqual(json.loads(server.refresh_summary())["done"], 0)
+            clock.return_value += server.RECHECK_SECONDS
+            self.assertEqual(json.loads(server.refresh_summary())["running"], 1)
+            clock.return_value += server.RECHECK_SECONDS
+            self.assertEqual(json.loads(server.refresh_summary())["done"], 1)
+
+    def test_malformed_timestamps_are_isolated(self):
+        stamp = "2025-01-01T00:00:00Z"
+        rows = [
+            ("invalid", "r", "completed", 123, False, False),
+            ("completed", "r", "completed", stamp, False, False, None, 123, ["bad"]),
+            ("pending", "r", "running", None, True, False, 123),
+            ("invalid-failure", "r", "failed", 123, False, False),
+            ("failure", "r", "failed", stamp, False, False),
+        ]
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server, "live_status", return_value=None) as check, \
+                patch.object(server.time, "time", return_value=1735689601):
+            status = json.loads(server.refresh_summary())
+            self.assertEqual((status["done"], status["waiting"], status["failed"],
+                              status["oldestWaiting"]), (1, 1, 1, 0))
+            check.assert_called_once_with("completed", "r", timeout=1.0)
+
+    def test_project_state_imports_visible_runs_and_prunes_disappeared_threads(self):
+        stamp = "2025-01-01T00:00:00Z"
+        rows = [("first", "r", "completed", stamp, False, False)]
+        server.DONE_STATE.write_text(json.dumps([["first", "r"], ["second", "r"]]))
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server.time, "time", return_value=1735689601 + server.DONE_WINDOW_SECONDS), \
+                patch.object(server, "PROJECT", Path("one")):
+            self.assertEqual(json.loads(server.refresh_summary())["done"], 1)
+            first = server._project_state()
+            self.assertEqual(json.loads(first.read_text())["done"], [["first", "r"]])
+            with patch.object(server, "PROJECT", Path("two")):
+                rows[0] = ("second", "r", "completed", stamp, False, False)
+                self.assertEqual(json.loads(server.refresh_summary())["done"], 1)
+                second = server._project_state()
+            rows.clear()
+            self.assertEqual(json.loads(server.refresh_summary())["done"], 0)
+            self.assertEqual(json.loads(first.read_text())["done"], [])
+            self.assertEqual(json.loads(second.read_text())["done"], [["second", "r"]])
 
     def test_failed_and_stalled_refresh(self):
         rows = [("chat", "r", "running", None, False, False, None)]

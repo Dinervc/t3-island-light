@@ -1,14 +1,16 @@
-# T3 Island Light, a small status light for T3 Code
+# T3 Island Light, an unofficial indicator for T3 Code
 
-T3 Island Light is an independent, unofficial third-party project that shows
-whether a coding chat needs you without opening T3 Code.
+T3 Island Light shows whether a coding chat needs you without opening T3 Code.
 
-Look for a small mark above the iPhone’s Dynamic Island.
+Look for a small mark above the Dynamic Island on iPhone.
 
-- An **amber disc** means a chat needs your input.
-- A **red cross** means a run failed in the last 15 minutes.
-- A **mint check** means a run finished and you haven’t visited the chat since.
-- A **white arc** turns while a run is live.
+- An **indigo disc** means a chat is waiting for your answer or is blocked
+  waiting on another chat.
+- A **red cross** means a run failed in the last 15 minutes. The rim can
+  flash once, then goes dark after about a minute. The cross remains.
+- A **green check** means a run finished. Done remains until you visit or settle
+  the chat after completion, or a newer run replaces it.
+- A **blue arc** turns while a run is live.
 - A **gray dashed ring** means the server reported stale data or hasn’t
   replied for about 30 seconds.
 
@@ -16,10 +18,11 @@ Idle leaves the screen blank. The first connection can also look blank until
 a reply arrives or the timer runs out.
 
 Each state has its own shape. On iPad, the rim follows the screen border.
-On supported hosts, tapping the island while a mark is visible tries to open
-T3 Code. Chat selection is best effort. Only one chat is linked, even if the
-CLI confirms several waits. The script uses size to guess when the island
-is expanded and skip the tap.
+
+The display works without the `hook` helper. Only taps require it. Tapping
+the island while a mark is visible tries to open T3 Code. Chat selection is
+best effort. Only one chat is linked, even if the CLI confirms several waits.
+The script skips taps when the island’s size suggests it is expanded.
 
 A small Python server reads the T3 Code database read-only. Your iPhone or
 iPad draws the result. The status response includes counts, timing data,

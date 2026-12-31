@@ -81,13 +81,16 @@
   .w { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1; }
   .w b { font-weight: 700; }
 
-  /* Desk lamp: the same marks at 40x, centered on a spare screen. */
+  /* Desk lamp: fit the entire row, including counts, to the viewport. */
   body.lamp, body.lamp #stage { height: 100vh; }
-  body.lamp #marks { gap: 400px; height: 480px; }
+  body.lamp #marks {
+    width: max-content; gap: 400px; height: 480px;
+    transform: translate(-50%, -50%) scale(var(--lamp-scale, 1));
+  }
   body.lamp .g { gap: 120px; height: 480px; }
   body.lamp .g svg { width: 320px; height: 320px; }
   body.lamp .g .n { font-size: 440px; }
-  body.lamp #plate, body.lamp .rim, body.lamp #sweep { display: none; }
+  body.lamp #plate, body.lamp .rim, body.lamp #sweep { display: none !important; }
 </style>
 </head>
 <body>
@@ -108,6 +111,7 @@
     var layout = { island: { x: 157.3, y: 14, w: 125.3, h: 36.7 }, screen: { w: 440, h: 956 }, orientation: "portrait", lowPower: false, cornerRadius: 0 };
     var state = { running: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
 
+    var stage = document.getElementById("stage");
     var plate = document.getElementById("plate");
     var rimA = document.getElementById("rimA"), rimB = document.getElementById("rimB"), rim2 = document.getElementById("rim2");
     var sweep = document.getElementById("sweep");
@@ -138,8 +142,16 @@
     var edgeForm = false;
     function applyLayout() {
       var isl = layout.island, sw = layout.screen.w, sh = layout.screen.h;
+      var wasEdge = edgeForm;
       edgeForm = cfg.layout === "ipad" || cfg.layout === "ipad-narrow" || (cfg.layout === "auto" && sw > 700);
+      if (edgeForm !== wasEdge) rimMode = null; // Refresh the inset or outer glow.
       document.body.className = cfg.layout === "lamp" ? "lamp" : (edgeForm ? "edge" : "");
+      if (cfg.layout === "lamp") {
+        marks.style.left = "50%";
+        marks.style.top = "50%";
+        fitLamp();
+        return;
+      }
       if (edgeForm) {
         var cr = layout.cornerRadius || 0;
         [rimA, rimB].forEach(function (el) {
@@ -157,6 +169,7 @@
         return;
       }
       var r = isl.h / 2;
+      rimA.style.borderWidth = rimB.style.borderWidth = rim2.style.borderWidth = "";
       // Rim around the island pill itself (never a bigger plate).
       [rimA, rimB].forEach(function (el) {
         el.style.left = (isl.x - 1.5) + "px"; el.style.top = (isl.y - 1.5) + "px";
@@ -175,7 +188,15 @@
       sizePlate();
     }
 
+    function fitLamp() {
+      if (cfg.layout !== "lamp" || !marks.offsetWidth || !marks.offsetHeight) return;
+      var scale = Math.min(stage.clientWidth / marks.offsetWidth, stage.clientHeight / marks.offsetHeight);
+      marks.style.setProperty("--lamp-scale", String(scale * 0.9));
+    }
+    window.addEventListener("resize", fitLamp);
+
     function sizePlate() {
+      if (cfg.layout === "lamp") return fitLamp();
       if (edgeForm) {
         var sw = layout.screen.w;
         var w = marks.offsetWidth || 0;
@@ -419,10 +440,7 @@
       var prev = state;
       state = d;
       if (state.rev !== lastRev) { lastRev = state.rev; lastChange = now; }
-      if (state.waiting) {
-        if (!prev.waiting || state.oldestWaiting < 2) waitingSince = now - (state.oldestWaiting || 0) * 1000;
-      }
-      if (!state.waiting) waitingSince = 0;
+      waitingSince = state.waiting ? now - state.oldestWaiting * 1000 : 0;
       if (state.failed && !prev.failed) failedSince = now;
       if (!state.failed) failedSince = 0;
       if (state.done && !prev.done) doneUntil = now + (cfg.doneSeconds || 15) * 1000;
@@ -475,14 +493,13 @@
     window.t3Config = function (c) {
       if (!c) return;
       for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) cfg[k] = c[k];
-      if (cfg.layout === "lamp") document.body.className = "lamp";
+      applyLayout();
       render();
     };
 
     // ---- demo mode: ?demo=waiting:1,running:2 ----
     (function () {
       var q = new URLSearchParams(location.search);
-      if (q.get("layout") === "lamp") document.body.className = "lamp";
       ["preset", "quietHours", "layout"].forEach(function (k) { if (q.get(k)) cfg[k] = q.get(k); });
       var d = q.get("demo");
       if (!d) return;

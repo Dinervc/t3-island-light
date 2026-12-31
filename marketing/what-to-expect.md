@@ -4,8 +4,8 @@ T3 Island Light shows whether an AI coding chat in T3 Code needs you, without op
 the app. It is a status light. It does not manage chats, and you cannot answer
 from it.
 
-This independent, unofficial third-party project runs as a server on your
-computer and a script on your iPhone or iPad. It requires a separate script host.
+This unofficial indicator for T3 Code runs as a server on your computer and a
+script on your iPhone or iPad. It requires a separate script host.
 
 ## What appears on screen
 
@@ -13,12 +13,14 @@ Default behavior (standard preset):
 
 | State | What you see | When | What changes over time |
 | --- | --- | --- | --- |
-| **Needs input** | Amber disc, amber rim | A chat is waiting for an answer, or is blocked waiting on another chat | The rim pulses frequently for the first 30 seconds of the estimated wait, then about every ten seconds. It settles after roughly five minutes. Older waits can skip the early pulses |
-| **Failed** | Red cross, red rim | A run failed in the last 15 minutes | The rim can flash once and goes out about a minute after the widget first sees a failure. Overlapping failures share that timer |
-| **Done** | Mint check, mint rim | A run finished and you have not opened that chat since | The rim blooms, then settles to a steady glow. Both go away after you visit the chat |
-| **Running** | White arc, no rim | A run is confirmed live | The arc turns continuously |
+| **Needs input** | Indigo disc, indigo rim | A chat is waiting for an answer, or is blocked waiting on another chat | The rim pulses frequently for the first 30 seconds of the estimated wait, then about every ten seconds. It settles after roughly five minutes. Older waits can skip the early pulses |
+| **Failed** | Red cross, red rim | A run failed in the last 15 minutes | The rim can flash once, then goes dark after about a minute. The cross remains. Overlapping failures share a timer that starts when the widget first sees a failure |
+| **Done** | Green check, green rim | A run finished | The rim blooms, then settles to a steady glow. Done remains until you visit or settle the chat after completion, or a newer run replaces it. |
+| **Running** | Blue arc, no rim | A run is confirmed live | The arc turns continuously |
 | **Connection lost** | Gray dashed ring, no rim | No answer for about 30 seconds, or the server reports stale data | Replaces all other marks until the server answers with fresh data |
 | **Idle** | Nothing | There is nothing to report | Nothing |
+
+The `ambient` preset adds a faint, steady blue rim when running is the only state.
 
 When several states apply:
 
@@ -28,9 +30,9 @@ When several states apply:
   If all four apply, running is dropped.
 - The rim shows only the most urgent state: needs input, then failed, then done.
 
-**On an iPhone with a Dynamic Island,** the marks sit just above the island and
-the rim follows its outline. On hosts that provide the `hook` helper, tapping
-the island while a mark is visible tries to open T3 Code. Chat selection is
+**On iPhone,** the marks sit just above the Dynamic Island and the rim follows
+its outline. The display works without the `hook` helper. Only taps require it.
+Tapping the island while a mark is visible tries to open T3 Code. Chat selection is
 best effort. Only one chat is linked, so a particular wait confirmed by the
 CLI may lead you to a different chat. If either ID is missing, the link opens
 the app. The host skips taps when the island’s size suggests it is
@@ -46,8 +48,8 @@ the content behind it. The marks sit in a capsule at the top center.
   use the indicator.
 - **An iPhone or iPad with a script host.** `ios-display.js` is not an app or a
   web page. It needs a host that can create system-level windows and provides
-  the helpers listed in the [README](../README.md#on-an-iphone). The host is not
-  part of this project.
+  the required helpers listed in the [README](../README.md#on-an-iphone).
+  The host is not part of this project.
 - **A network path between the two**, such as your home network or a VPN. You
   set the server’s `--host` to a reachable address and enter its URL in
   `servers`. If that list is empty, the script tries `http://your-mac.local:8787`.
@@ -65,8 +67,8 @@ without a server.
 - No replying to, starting or stopping chats.
 
 It opens the T3 Code database read-only and does not change your chats. The
-server does write one small file of its own, `~/.t3/t3status-done.json`, to
-remember which finished chats you have not visited yet.
+server writes one small file of its own, `t3status-done.json`, to remember
+which chats still have a Done mark.
 
 ## What it shares
 
@@ -93,7 +95,8 @@ IDs by default. The supplied widget cannot connect if you enable `--key`.
   you saw it. `--failed-minutes` changes that.
 - **Done has a discovery window.** A completion the server did not see live is
   picked up only if it finished within the last 24 hours. Once remembered, it
-  stays until you visit the chat or a newer run replaces it.
+  stays until you visit or settle the chat after completion, or a newer run
+  replaces it.
 - **Not every iPhone has its own layout.** The iPhone form is drawn around a
   Dynamic Island in portrait. Without one, it falls back to the position where
   the island would be.
@@ -102,6 +105,13 @@ IDs by default. The supplied widget cannot connect if you enable `--key`.
   hide the indicator. Detection is best effort.
 - **It relies on iOS internals.** The script finds the island by looking at
   system windows. An iOS update can break that.
+
+## Publishing the marketing page
+
+The `marketing/` folder uses images from `docs/states/` and links to `README.md`,
+`DESIGN.md` and `LICENSE` in its parent directory. If you publish the folder
+separately, include those files in the same relative locations or update the
+image paths and links.
 
 ## License
 

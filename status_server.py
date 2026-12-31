@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only T3 Code status server for the phone status widget."""
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -26,6 +27,7 @@ STALE_SECONDS = 5.0
 DONE_PULSE_SECONDS = 15.0
 DONE_WINDOW_SECONDS = 86400.0
 DONE_STATE = HOME / "t3status-done.json"
+DISCOVERY_SECONDS = 900.0
 FAILED_SECONDS = 900.0
 HOLD_SECONDS = 20.0
 KEY = ""
@@ -130,29 +132,57 @@ _cache = (0.0, encode())
 _checks = {}
 _wait_checks = {}
 _done_until = {}
-_done_pending = {}
-_done_loaded = False
+_done_pending = set()
+_live_completed = set()
+_done_loaded = None
 _rev = 0
 _signature = None
 _cond = threading.Condition()
 
 
-def _load_done_pending():
+def _project_state():
+    project = hashlib.sha256(os.fsencode(PROJECT)).hexdigest()
+    return DONE_STATE.with_name(f"{DONE_STATE.stem}-{project}{DONE_STATE.suffix}")
+
+
+def _load_done_pending(current):
     global _done_loaded
-    if _done_loaded:
-        return
-    _done_loaded = True
+    path = _project_state()
+    if _done_loaded == path:
+        return False
+    _done_loaded = path
+    _done_pending.clear()
+    _live_completed.clear()
+    _checks.clear()
+    _wait_checks.clear()
     try:
-        for item in json.loads(DONE_STATE.read_text()):
-            if isinstance(item, list) and len(item) == 2:
-                _done_pending[(str(item[0]), str(item[1]))] = True
+        try:
+            data = json.loads(path.read_text())
+        except FileNotFoundError:
+            # Import only this project's visible runs from the old shared file.
+            data = json.loads(DONE_STATE.read_text())
+            if isinstance(data, list):
+                _done_pending.update(_run_keys(data) & current)
+                return True
+        if isinstance(data, dict):
+            _done_pending.update(_run_keys(data.get("done")))
+            _live_completed.update(_run_keys(data.get("live")))
     except (OSError, ValueError, TypeError):
         pass
+    return False
+
+
+def _run_keys(items):
+    if not isinstance(items, list):
+        return set()
+    return {(str(item[0]), str(item[1])) for item in items
+            if isinstance(item, list) and len(item) == 2}
 
 
 def _save_done_pending():
     try:
-        DONE_STATE.write_text(json.dumps([[k[0], k[1]] for k in _done_pending]))
+        state = {"done": list(_done_pending), "live": list(_live_completed)}
+        _project_state().write_text(json.dumps(state))
     except OSError:
         pass
 
@@ -160,7 +190,7 @@ def _save_done_pending():
 def live_status(tid, rid, timeout):
     thread = show_thread(tid, timeout)
     if thread["threadId"] != tid:
-        return None
+        return "unknown"
     if (thread.get("pendingRequestCount") or thread.get("waitingForInput")
             or thread.get("blockedOnThreadWait")):
         return "waiting"
@@ -175,7 +205,7 @@ def live_status(tid, rid, timeout):
 def check_runs(candidates, previous, start, timeout):
     # Both queues share the refresh start time. Within each, check the oldest
     # attempt first, including failures, and drop runs no longer in the queue.
-    checks = {key: previous.get(key, (float("-inf"), None)) for key in candidates}
+    checks = {key: previous.get(key, (float("-inf"), "unknown")) for key in candidates}
     for key in sorted(checks, key=lambda k: checks[k][0]):
         if start - checks[key][0] < RECHECK_SECONDS:
             break
@@ -186,29 +216,33 @@ def check_runs(candidates, previous, start, timeout):
             status = live_status(*key, timeout=min(timeout, remaining))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             logging.warning("T3 run check failed (%s)", type(exc).__name__)
-            status = None
+            status = "unknown"
         checks[key] = (time.monotonic(), status)
     return checks
 
 
 def _age(updated_at, wall):
-    if not updated_at:
+    if not isinstance(updated_at, str) or not updated_at:
         return None
     try:
         return max(0.0, wall - datetime.fromisoformat(updated_at.replace("Z", "+00:00")).timestamp())
-    except (ValueError, TypeError):
+    except (ValueError, OverflowError, OSError):
         return None
 
 
 def refresh_summary():
     global _cache, _checks, _wait_checks, _done_until, _rev, _signature
-    _load_done_pending()
-    done_changed = False
     start = time.monotonic()
     rows = read_index()
+    current = {(row[0], row[1]) for row in rows if row[2] == "completed" and row[1]}
+    migrated = _load_done_pending(current)
+    previous_done = _done_pending.copy()
+    previous_live = _live_completed.copy()
+    _done_pending.intersection_update(current)
+    _live_completed.intersection_update(current)
     wall = time.time()
     candidates = []
-    recent = []
+    completed_checks = []
     for row in rows:
         tid, rid, status, completed, pending, blocked = row[:6]
         if pending or blocked or not rid:
@@ -218,16 +252,21 @@ def refresh_summary():
             candidates.append(key)
         elif status == "completed":
             checked, state = _checks.get(key, (0, None))
-            if state == "running" and start - checked < STALE_SECONDS and key not in _done_pending:
-                _done_pending[key] = True
-                done_changed = True
+            if state == "running" and start - checked < STALE_SECONDS:
+                _done_pending.add(key)
             # A completed run can still be waiting on a background task.
             age = _age(completed, wall)
-            if age is not None and age <= 900:
-                recent.append(key)
+            if key in _live_completed or (age is not None and age <= DISCOVERY_SECONDS):
+                completed_checks.append(key)
 
     _checks = check_runs(candidates, _checks, start, timeout=1.5)
-    _wait_checks = check_runs(recent, _wait_checks, start, timeout=1.0)
+    _wait_checks = check_runs(completed_checks, _wait_checks, start, timeout=1.0)
+    for key, (_, state) in _wait_checks.items():
+        if state in ("running", "waiting"):
+            _live_completed.add(key)
+        elif state is None:
+            # Only a successful check can clear known background work.
+            _live_completed.discard(key)
     now = time.monotonic()
     running = oldest = 0
     done = {}
@@ -249,6 +288,9 @@ def refresh_summary():
             oldest = max(oldest, _age(updated_at, wall) or 0)
         elif state == "running":
             running += 1
+        elif key in _live_completed:
+            # A stale or failed check is not evidence of completion.
+            continue
         elif status == "completed" and rid:
             # Done stays until the chat is visited or settled after it finished.
             comp_ts = _age(completed, wall)
@@ -257,30 +299,19 @@ def refresh_summary():
             visited = (vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts) or \
                       (set_ts is not None and comp_ts is not None and set_ts <= comp_ts)
             if visited:
-                if key in _done_pending:
-                    _done_pending.pop(key, None)
-                    done_changed = True
+                _done_pending.discard(key)
             else:
-                if key not in _done_pending and comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS:
-                    _done_pending[key] = True
-                    done_changed = True
+                if key in previous_live or (comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS):
+                    _done_pending.add(key)
                 if key in _done_pending:
                     done[key] = True
                     done_ids.append(tid)
-        elif status == "failed" and completed:
-            try:
-                if datetime.fromisoformat(completed.replace("Z", "+00:00")).timestamp() >= wall - FAILED_SECONDS:
-                    failed_ids.append(tid)
-            except (ValueError, TypeError):
-                pass
+        elif status == "failed":
+            age = _age(completed, wall)
+            if age is not None and age <= FAILED_SECONDS:
+                failed_ids.append(tid)
 
-    current = {(row[0], row[1]) for row in rows if row[2] == "completed" and row[1]}
-    threads = {row[0] for row in rows}
-    for key in list(_done_pending):
-        if key[0] in threads and key not in current:
-            _done_pending.pop(key, None)
-            done_changed = True
-    if done_changed:
+    if migrated or previous_done != _done_pending or previous_live != _live_completed:
         _save_done_pending()
 
     _done_until = done
@@ -321,7 +352,7 @@ def refresh_loop():
         try:
             refresh_summary()
         except Exception as exc:
-            logging.warning("T3 status refresh failed (%s)", type(exc).__name__)
+            logging.warning("T3 Island Light status refresh failed (%s)", type(exc).__name__)
         time.sleep(POLL_SECONDS)
 
 

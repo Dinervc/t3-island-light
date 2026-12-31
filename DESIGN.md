@@ -10,13 +10,32 @@ The [widget](indicator.html), [display script](ios-display.js) and
 
 | Area | What ships |
 | --- | --- |
-| Shapes and priority | A disc, cross, check and arc represent waiting, failed, done and running in that order. Up to three appear at once. The highest priority controls the rim. |
-| Placement | A floating black capsule sits above the measured island. The rim follows the pill. The edge form centers the capsule at the top and lights the screen border. Lamp enlarges the marks. |
-| Motion | The running arc turns continuously, completing a rotation every 1.2 seconds. The waiting rim uses a 2.4-second beat, slows after about 30 seconds and settles after about five minutes, based on estimated wait age. The done rim stays lit until a visit or a newer run clears the check, unless a more urgent state takes priority. |
+| Shapes and priority | A disc, cross, check and arc represent needs input, failed, done and running in that order. Up to three appear at once. The highest priority controls the rim. Needs input includes chats blocked waiting on another chat. |
+| Placement | A floating black capsule sits above the measured island. The rim follows the pill. Above 700 pt wide, the automatic layout centers the capsule at the top and lights the screen border. Lamp enlarges the marks. |
+| Motion | The blue arc turns once every 1.2 seconds. The ambient preset adds a steady blue rim when running is the only state. The indigo rim uses a 2.4-second beat, slows after about 30 seconds and settles after about five minutes, based on estimated wait age. |
+| Failed | The rim can flash once, then goes dark after about a minute. The cross remains. |
+| Done | Done remains until you visit or settle the chat after completion, or a newer run replaces it. The green rim stays lit unless a more urgent state takes priority. |
 | Quiet periods | Both the quiet preset and quiet hours hide done and running. Waiting, failure and connection loss remain visible. Quiet settings allow motion. Reduce Motion stops the arc and replaces the waiting pulse with a double rim. |
 | Screen readers | Each render updates a polite status region with a summary of the current counts, connection loss or idle. There is no announcement cooldown. |
-| Connection | A dashed ring appears on stale data or after about 30 seconds without a valid reply, including the first connection. Matching revisions allow requests to wait up to 20 seconds. |
-| Data and tooling | The server checks SQLite’s data version, reports waiting age and remembers unvisited completions. Demo mode, adaptive polling and a generated iOS copy are available. |
+| Connection | A dashed ring appears immediately on stale data or after about 30 seconds without a valid reply, including the first connection. Matching revisions allow requests to wait up to 20 seconds. See [fallback timing](README.md#addresses). |
+| Data and tooling | The server checks SQLite’s data version, reports waiting age and discovers unseen completions from the last 24 hours. It remembers them across restarts. Demo mode, adaptive polling and a generated iOS copy are available. |
+
+### Marks
+
+Marks sit in an 8 × 8 pt box with round line ends. They build on the "Marks"
+variant of the [early mockup](mockup.png).
+
+| State | Mark | Color on black | Contrast | Why this shape |
+| --- | --- | --- | --- | --- |
+| Needs input | Filled disc, 8 pt | Indigo `#A4B3FF` | 10.5:1 | The heaviest shape for the most important state |
+| Failed | Cross, 1.9 pt stroke | Red `#FF6467` | 7.3:1 | Reads as "stopped" |
+| Done | Check, 1.8 pt stroke | Green `#00D492` | 10.8:1 | Reads as "finished" |
+| Running | Three-quarter arc, 1.6 pt stroke | Blue `#2B7FFF` | 5.6:1 | Open shape for unfinished work |
+| Connection lost | Dashed ring, 1.4 pt stroke | Gray `#A1A1A1` | 8.1:1 | Visibly broken, but quiet |
+| Idle | None | None | n/a | Nothing to say |
+
+The lowest contrast against black is about 5.6:1 for the blue running arc.
+Graphics need 3:1 under WCAG.
 
 ## Remaining goals
 
@@ -30,15 +49,16 @@ The [widget](indicator.html), [display script](ios-display.js) and
 ## Original proposal
 
 The historical brief below records the starting design, alternatives and
-acceptance targets. “Today” refers to the prototype. The docked plate and
-stepped arc were superseded. The proposed settings, device layouts and
-performance budgets are included for context.
+acceptance targets. “Today” refers to the prototype. The [current marks](#marks)
+use a different palette. The docked plate and stepped arc were superseded.
+The proposed settings, device layouts and performance budgets are included
+for context.
 
 ![Six proposed states: idle, running, needs input, failed, done and connection lost](docs/concept.svg)
 
 ### The five decisions that matter
 
-1. **Color is a request.** Running work turns white. Only states that concern you get a color.
+1. **Color is a request.** The proposal reserved color for states that concern you.
 2. **Every state has its own shape.** Color never carries meaning alone.
 3. **The island docks to the bezel.** A black plate joins the two and gives the marks a background we control.
 4. **Attention fades, information stays.** Motion announces a change, then stops. The mark remains.
@@ -59,19 +79,7 @@ performance budgets are included for context.
 
 ### Visual language
 
-#### Marks
-
-Marks sit in an 8 × 8 pt box with round line ends. They build on the "Marks"
-variant of the [early mockup](mockup.png).
-
-| State | Mark | Color on black | Contrast | Why this shape |
-| --- | --- | --- | --- | --- |
-| Needs input | Filled disc, 8 pt | Amber `#FFB224` | 11.6:1 | The heaviest shape for the most important state |
-| Failed | Cross, 1.9 pt stroke | Red `#FF5247` | 6.5:1 | Universally read as "stopped" |
-| Done | Check, 1.8 pt stroke | Mint `#3DDBB0` | 12.0:1 | Universally read as "finished" |
-| Running | Three-quarter arc, 1.6 pt stroke | Cool white `#DCE3EE` | 16.3:1 | Open shape for unfinished work |
-| Connection lost | Dashed ring, 1.4 pt stroke | Gray `#8A93A3` | 6.8:1 | Visibly broken, but quiet |
-| Idle | None | None | n/a | Nothing to say |
+#### Mark order
 
 Order is fixed, left to right: needs input, failed, done, running. A fixed order
 lets you learn positions. Show three marks at most. If all four apply, drop
@@ -95,14 +103,15 @@ The glow is a **rim light**: a crisp 1.5 pt line around the plate, then a 12 pt
 falloff at 75% opacity. The line keeps it visible on light wallpaper, where a
 soft glow washes out.
 
-Only needs input, failed and done light the rim, in that priority. There is
-never more than one rim color, and no gradients or color mixing.
+In the standard preset, only needs input, failed and done light the rim, in
+that priority. There is never more than one rim color, and no gradients or
+color mixing.
 
 #### Typography
 
 - SF Pro Text Semibold, 11 pt, tabular figures, white. Color belongs to the mark.
 - 3 pt between mark and digit, 10 pt between groups.
-- **Leave out the "1".** One amber disc already says one chat. Digits start at 2 and end at `9+`.
+- **Leave out the "1".** One disc already says one chat. Digits start at 2 and end at `9+`.
 - Words appear only where there is room (iPad and larger): "1 needs input", never "1 chat is waiting for your input".
 
 #### Motion
@@ -125,7 +134,7 @@ No bounce and no confetti. Several changes within 400 ms become one transition.
 **Idle: absence.** The island looks as Apple shipped it. No gray dot, because a
 permanent dot is a notification about nothing.
 
-**Running: a watch ticking in another room.** The white arc turns 30° every 2
+**Running: a watch ticking in another room.** The arc turns 30° every 2
 seconds in a 200 ms step. It ticks only while data is fresh, so the motion is
 proof of life, not decoration. No rim.
 
@@ -148,7 +157,7 @@ stays until the server drops it (today after 15 minutes).
 
 **Done: an exhale.** The arc closes and becomes a check in 280 ms. The rim blooms
 to 100% and settles to a steady glow. The check and rim stay until the chat is
-visited (or a newer run replaces it).
+visited or settled after completion (or a newer run replaces it).
 
 **All clear.** When the *last* running chat finishes and nothing is waiting or
 failed, the marks simply clear. (The sweep was removed: it read as a stray white
@@ -187,9 +196,10 @@ are starting points to check on real hardware.
 
 #### Color blindness
 
-Color difference (CIE76 ΔE) between state colors, simulated at full severity with
-the Machado 2009 model. As a rule of thumb, under about 10 is hard to tell apart
-in marks this small.
+These historical color differences (CIE76 ΔE) compare the prototype and the
+original proposal. Neither column measures the [current palette](#marks).
+The simulation used the Machado 2009 model at full severity. As a rule of
+thumb, under about 10 is hard to tell apart in marks this small.
 
 | Pair | Vision | Prototype | Proposed |
 | --- | --- | ---: | ---: |
@@ -200,7 +210,7 @@ in marks this small.
 | Lowest of all pairs and types | Any | **8** | 18 |
 
 The lowest proposed value is done against running with deuteranopia. The check
-and the arc separate them, and running never lights the rim.
+and the arc separate them, and running leaves the rim dark in the standard preset.
 
 **Acceptance test:** in a grayscale screenshot, a new user can name every state.
 
@@ -212,7 +222,7 @@ it stays the strongest state. The arc stands still.
 
 #### Contrast and flashing
 
-- Marks reach at least 6.5:1 on the plate. Graphics need 3:1 under WCAG.
+- See [current mark contrast](#marks) for the measured ratios against black.
 - With `prefers-contrast: more`, the rim grows to 2.5 pt and loses its falloff, and marks turn 15% larger.
 - Nothing flashes more than three times in any second, in any combination of states.
 
@@ -266,7 +276,7 @@ Good defaults first, few options after. Three presets cover most people:
 | --- | --- | --- | --- |
 | **Quiet** | Needs input, failed | Steady | None |
 | **Standard** (default) | Everything | As described | As described |
-| **Ambient** | Everything | Also a faint white rim while running | As described |
+| **Ambient** | Everything | Also a steady rim while running (blue in the current widget) | As described |
 
 Beyond that, only six settings:
 
@@ -291,7 +301,7 @@ script is stored, which is easy to get wrong and fails silently.
 Ranked by value for effort.
 
 1. **Waiting age.** The server adds `oldestWaiting` in seconds. A thin ring closes
-   around the amber disc over 10 minutes, so you can tell "just now" from "forgotten".
+   around the disc over 10 minutes, so you can tell "just now" from "forgotten".
 2. **Demo mode.** `indicator.html?demo=waiting:1,running:2` draws any state without
    a server. It makes design review and screenshot tests possible.
 3. **Desk lamp.** `?layout=lamp` fills a spare phone or tablet with the same marks
