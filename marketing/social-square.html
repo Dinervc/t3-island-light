@@ -2,40 +2,123 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=1200">
-<title>T3 Status: square social image, 1200 x 1200</title>
-<!-- Capture at a 1200 x 1200 viewport. Images come from ../docs/states. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Status</title>
+<!-- Capture at 1200 × 1200 for social or 1200 × 630 for the README.
+     For a state tile, use 440 × 80 at 3x with the indicator demo query string.
+     The transparent demo sits over a simulated display and camera cutout. -->
 <style>
-  *, *::before, *::after { box-sizing: border-box; }
-  html, body { margin: 0; width: 1200px; height: 1200px; overflow: hidden; background: #000; }
+  * { box-sizing: border-box; }
   body {
-    display: grid; grid-template-rows: 218px 1fr auto;
-    color: #f3f5f9; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    margin: 0; height: 100vh;
+    overflow: hidden;
+    background: radial-gradient(ellipse 85% 50% at 50% 56%, #242b41, #0b0d15 65%, #040508);
+    color: #fafaff;
+    text-align: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   }
-  .screen { display: block; width: 1200px; height: 218px; }
-  .pitch { padding: 0 72px; align-self: center; }
-  h1 { margin: 0; font-size: 128px; line-height: 1; font-weight: 600; letter-spacing: -.032em; text-wrap: balance; }
-  .pitch p { margin: 40px 0 0; font-size: 36px; line-height: 1.35; color: #c3cad6; }
-  .pitch strong { color: #f3f5f9; font-weight: 600; }
-  .states { background: #edf0f5; color: #0d1016; padding: 48px 72px 52px; }
-  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
-  li { font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
-  li img { display: block; width: 100%; height: 132px; margin-bottom: 16px; border-radius: 18px; background: #000; object-fit: cover; object-position: 50% 0; }
+  header { position: absolute; inset: 0 0 60%; display: grid; align-content: center; }
+  h1 { margin: 0; font-size: 13vw; letter-spacing: -.048em; line-height: 1.06; font-weight: 600; }
+  p { margin: 2.5vw auto 0; font-size: 4.4vw; line-height: 1.16; color: #c2c8d9; letter-spacing: -.034em; }
+  .phone {
+    position: absolute; top: 41%; left: 50%; transform: translateX(-50%);
+    width: 110vw; height: 130vw; border-radius: 21vw;
+    background: linear-gradient(100deg, #252635, #e5e9fb 6%, #6c6e7b 11%, #323441 21%, #777987 57%, #cbc9cd 81%, #585969 90%, #edeffc 95%, #222536);
+    box-shadow: inset 0 .12vw .1vw #ffffffa1, 0 -.3vw 2vw #9eb6ff14, 0 -1px 0 #14151c;
+  }
+  .glass {
+    position: absolute; inset: .83vw; background: #030306; border: .24vw solid #06070b;
+    border-radius: 20.17vw; box-shadow: 0 0 .16vw .1vw #232534, 0 0 0 .12vw #9295ab,
+      inset 0 .14vw .1vw #a7b2cc77, inset 0 .6vw .7vw #181b29;
+  }
+  .screen {
+    position: absolute; inset: 2.7vw; border-radius: 17.23vw; overflow: hidden;
+    background:
+      radial-gradient(ellipse 56% 37% at 80% 5%, #6774b0, transparent 80%),
+      radial-gradient(ellipse 54% 32% at 25% 8%, #35477d, transparent 85%), #111a40;
+  }
+  .wallpaper { position: absolute; left: 0; top: 0; width: 100%; }
+  .widget {
+    position: absolute; left: 50%; top: 0; width: 440px; height: 80px;
+    transform-origin: 50% 0; transform: translateX(-50%) scale(var(--zoom));
+  }
+  .island {
+    position: absolute; left: 157.3px; top: 14px; width: 125.3px; height: 36.7px;
+    background: black; border-radius: 30px;
+  }
+  .island::after {
+    content: ""; position: absolute; right: 10px; top: 10px; width: 16.7px; height: 16.7px;
+    border-radius: 50%; box-shadow: 0 0 .4px #292933;
+    background:
+      radial-gradient(ellipse 20% 12% at 60% 31%, #42437588, transparent),
+      radial-gradient(ellipse 20% 12% at 40% 66%, #262e58, transparent),
+      radial-gradient(circle, #050613 25%, #101021 38%, #010103 46%, #08080b 66%, #010103);
+  }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none; }
+  @media (min-aspect-ratio: 3/2) {
+    header { bottom: 65%; }
+    h1 { font-size: 9vw; }
+    p { display: none; }
+    .phone { top: 36%; }
+  }
+  @media (min-aspect-ratio: 4/1) {
+    body { background: #000; }
+    header, .wallpaper { display: none; }
+    .phone, .glass, .screen { display: contents; }
+    body::before {
+      content: ""; position: absolute; inset: 0;
+      background: radial-gradient(ellipse 148px 45px at 50% 49%, #485379, #20273f 49%, #080b14 79%, #000 100%);
+      mask-image: linear-gradient(transparent, #000 23% 76%, transparent);
+    }
+    .widget { --zoom: 1.167; top: 9px; }
+  }
 </style>
 </head>
 <body>
-  <img class="screen" src="../docs/states/needs-input.png" alt="Amber disc and amber rim light around the Dynamic Island">
-  <div class="pitch">
-    <h1>See whether an AI coding chat needs you.</h1>
-    <p><strong>T3 Status</strong> is a small status light for T3&nbsp;Code on iPhone and iPad.</p>
+<header>
+  <h1>T3 Status</h1>
+  <p>See whether an AI coding<br>chat needs you.</p>
+</header>
+<div class="phone">
+  <div class="glass">
+    <div class="screen">
+      <svg class="wallpaper" viewBox="0 0 1000 800" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="deep" x1=".5" y1=".27" x2=".53" y2=".53">
+            <stop stop-color="#0a0d28"/><stop offset=".58" stop-color="#344ca1"/>
+            <stop offset=".92" stop-color="#7c9aff"/><stop offset="1" stop-color="#b9caff"/>
+          </linearGradient>
+          <linearGradient id="fold" x1=".5" y1=".35" x2=".65" y2=".75">
+            <stop stop-color="#161f49"/><stop offset=".33" stop-color="#090f28"/>
+            <stop offset=".68" stop-color="#4f59bf"/><stop offset="1" stop-color="#aeb4ff"/>
+          </linearGradient>
+          <linearGradient id="edge" x1=".15" y1=".1" x2=".72" y2=".72">
+            <stop stop-color="#ecf0ff"/><stop offset=".15" stop-color="#98a8fb"/>
+            <stop offset=".42" stop-color="#5060aa"/><stop offset="1" stop-color="#070920"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#deep)" d="M-20 30Q162 300 578 263T1020 80V820H-20Z"/>
+        <path fill="url(#fold)" d="M1020 5C703 76 815 418-20 372V820H1020Z"/>
+        <path fill="url(#edge)" d="M1020 178C880 651 457 351-20 538V820H1020Z"/>
+      </svg>
+      <div class="widget">
+        <div class="island"></div>
+        <iframe title="T3 Status demo"></iframe>
+      </div>
+    </div>
   </div>
-  <div class="states">
-    <ul>
-      <li><img src="../docs/states/needs-input.png" alt="">Needs input</li>
-      <li><img src="../docs/states/failed.png" alt="">Failed</li>
-      <li><img src="../docs/states/done.png" alt="">Done</li>
-      <li><img src="../docs/states/running.png" alt="">Running</li>
-    </ul>
-  </div>
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const demo = params.get('demo') || 'waiting:1,failed:1,done:1,running:2';
+  const lost = params.get('lost') === '1' ? '&lost=1' : '';
+  document.querySelector('iframe').src = '../indicator.html?demo=' + encodeURIComponent(demo) + lost;
+
+  function sizeWidget() {
+    document.documentElement.style.setProperty('--zoom', innerWidth / 308);
+  }
+  sizeWidget();
+  addEventListener('resize', sizeWidget);
+</script>
 </body>
 </html>

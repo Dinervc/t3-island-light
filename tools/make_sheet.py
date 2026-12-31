@@ -13,13 +13,13 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "states.png")
 STATES = [
-    ("idle", "Idle", "nothing to report"),
-    ("running", "Running", "white arc turns continuously"),
-    ("needs-input", "Needs input", "amber disc + rim"),
-    ("failed", "Failed", "red cross + rim"),
-    ("done", "Done", "mint check, rim stays lit until visited"),
-    ("lost", "Connection lost", "dashed ring, no rim"),
-    ("mixed", "Mixed", "three marks at most; running drops first"),
+    ("idle", "Idle", "Nothing to report. The island stays dark."),
+    ("running", "Running", "A blue arc spins while a run is active."),
+    ("needs-input", "Needs input", "The indigo rim pulses when a chat needs you."),
+    ("failed", "Failed", "A red cross appears and the rim flashes once."),
+    ("done", "Done", "The green rim stays lit until you visit the chat."),
+    ("lost", "Connection lost", "A dashed ring replaces the chat marks."),
+    ("mixed", "Mixed", "Up to three marks appear in priority order."),
 ]
 
 
@@ -54,12 +54,20 @@ for key, title, sub in STATES:
     rows.append('<div class="row"><div class="label"><b>%s</b><span>%s</span></div><img src="data:image/png;base64,%s"></div>' % (title, sub, b64))
 
 html = '''<!doctype html><meta charset="utf-8"><style>
-body{margin:0;background:#0b0b0f;font-family:-apple-system,"SF Pro Text",Helvetica,Arial,sans-serif;color:#f5f5f7;padding:28px 32px}
-h1{font-size:22px;margin:0 0 4px;font-weight:700} p{margin:0 0 22px;color:#8e8e93;font-size:13px}
-.row{display:flex;align-items:center;gap:18px;margin:0 0 10px}
-.label{width:150px;flex:none} .label b{display:block;font-size:14px} .label span{font-size:11px;color:#8e8e93}
-img{width:660px;height:120px;border-radius:10px;border:1px solid #1c1c22;display:block}
-</style><h1>T3 Status — every state</h1><p>Rendered live from indicator.html in demo mode (docs/states/*.png).</p>''' + "".join(rows)
+body {
+  margin: 0; min-height: 100vh; padding: 0 44px; color: #fafaff;
+  background: radial-gradient(ellipse at 70% 0%, #1a2035, #0b0d15 52%, #07080d);
+  font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+header, .row { display: flex; align-items: center; }
+header { height: 111px; justify-content: space-between; }
+h1 { font-size: 38px; font-weight: 600; letter-spacing: -.045em; }
+header span { font-size: 22px; letter-spacing: -.02em; color: #b5bed7; }
+.row { height: 128px; border-top: 1px solid #ffffff19; gap: 36px; }
+.label b { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px; }
+.label span { font-size: 17px; color: #bfc6d8; }
+img { order: -1; width: 300px; height: 98px; object-fit: cover; border-radius: 16px; }
+</style><header><h1>T3 Status</h1><span>State guide</span></header>''' + "".join(rows)
 
 tmp = os.path.join(ROOT, "docs", ".states-sheet.html")
 open(tmp, "w", encoding="utf-8").write(html)
