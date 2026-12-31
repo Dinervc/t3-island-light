@@ -67,7 +67,7 @@ without a server.
 - No replying to, starting or stopping chats.
 
 It opens the T3 Code database read-only and does not change your chats. The
-server writes one small file of its own, `t3status-done.json`, to remember
+server writes one small file of its own, `t3status-done-<project hash>.json`, to remember
 which chats still have a Done mark.
 
 ## What it shares
