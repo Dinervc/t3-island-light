@@ -12,6 +12,15 @@ nothing is happening, it draws nothing.
 
 [States](#what-it-shows) · [How it works](#how-it-works) · [Run the server](#run-the-server) · [Run the widget](#run-the-widget) · [Addresses](#addresses) · [Development](#development) · [Design](#design)
 
+## Supported and tested
+
+T3 Status supports **iOS and iPadOS 27.0–27.2.1**. We tested it on iPhone 17
+Pro Max (iOS 27.2) and iPad Pro 13-inch (M5) (iPadOS 27.0). Other devices
+are untested. See [SUPPORT.md](SUPPORT.md) for the full support matrix.
+
+You need a computer running T3 Code with Python 3.7+ and a script host on
+your iPhone or iPad that provides the [required helpers](#on-an-iphone).
+
 ## What it shows
 
 The standard preset shows the most urgent state first. Each state has a
