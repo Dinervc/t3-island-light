@@ -202,9 +202,9 @@ var t3TapHooked = false, t3IslandHooked = false;
 function t3HookTap() {
   if (t3TapHooked || typeof hook !== "function") return;
   try {
-    // JinSB installs inherited methods on the named subclass. Observe only
-    // the aperture window, regardless of which child UIKit hit. This keeps
-    // other windows out of JS and leaves system gestures and hit testing alone.
+    // Observe every window before UIKit dispatch so collapsed island taps
+    // reach the hook regardless of which window is key. The per-event cost is
+    // kept low by the early exits in t3ObserveTap.
     t3TapHooked = hook("UIWindow", "sendEvent:", function (self, orig, event) {
       var target;
       try { target = t3ObserveTap(event); } catch (e) { t3Tap = null; }
@@ -488,6 +488,7 @@ function t3Retry(reason) {
 
 function t3Start() {
   try {
+    t3Dormant = false;
     if (!t3Build()) return t3Retry("initialization failed");
     t3Visibility(cls("UIScreen").mainScreen(), true);
     if (!t3Hide) t3CheckSoon();
