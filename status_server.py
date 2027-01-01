@@ -437,8 +437,9 @@ def refresh_loop():
 
 
 class Handler(BaseHTTPRequestHandler):
-    # Optional, short deployment window for already-open iPhone web widgets.
+    # Older widgets can't advertise a version. Limit their update to startup.
     renderer = b""
+    display_version = ""
     renderer_until = 0
 
     def do_GET(self):
@@ -472,13 +473,21 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         since = (query.get("since") or [None])[0]
-        if since is not None and since.isdigit():
+        display = query.get("display", [None])[0]
+        phone = self.renderer and "iPhone" in self.headers.get("User-Agent", "")
+        if phone and display == self.display_version:
+            self.server.display_confirmed = True
+        update = (path == "/t3status.js" and phone and
+                  (display != self.display_version if display else
+                   time.monotonic() < self.renderer_until))
+        # A stale viewer may reconnect with the same counts after a release.
+        if not (update and display) and since is not None and since.isdigit():
             body = wait_for_change(int(since))
         else:
             body = summary()
         if path == "/t3status.js":
             body = b"t3status(" + body + b");"
-            if self.renderer and time.monotonic() < self.renderer_until:
+            if update and (display or time.monotonic() < self.renderer_until):
                 body = self.renderer + body
             content_type = "application/javascript"
         else:
@@ -486,6 +495,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Access-Control-Allow-Origin", "*")
+        if (self.client_address[0] == "127.0.0.1" and
+                getattr(self.server, "display_confirmed", False)):
+            self.send_header("X-T3-iPhone-Display", self.display_version)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -505,15 +517,15 @@ def main():
     ap.add_argument("--failed-minutes", type=float, default=FAILED_SECONDS / 60)
     ap.add_argument("--key", default="", help="optional access key required as ?key=")
     ap.add_argument("--update-phone-display", action="store_true",
-                    help="include the Waiting renderer for older iPhone widgets for 60 seconds")
+                    help="refresh outdated iPhone displays (60-second startup window for legacy views)")
     args = ap.parse_args()
     PROJECT = Path(args.project).resolve()
     DONE_PULSE_SECONDS = args.done_seconds
     FAILED_SECONDS = args.failed_minutes * 60
     KEY = args.key
     if args.update_phone_display:
-        from tools.build_widget import phone_renderer
-        Handler.renderer = phone_renderer()
+        from tools.build_widget import phone_display
+        Handler.display_version, Handler.renderer = phone_display()
         Handler.renderer_until = time.monotonic() + 60
     threading.Thread(target=refresh_loop, daemon=True).start()
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

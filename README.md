@@ -135,7 +135,7 @@ python3 status_server.py
 | `--project` | parent folder | T3 Code project workspace to monitor |
 | `--done-seconds` | `15` | Unused (Done clears on visit, settle, or a newer run) |
 | `--failed-minutes` | `15` | How long failed runs remain counted |
-| `--update-phone-display` | off | For the first 60 seconds, include the Waiting renderer in the widget JavaScript feed for already-open iPhone views |
+| `--update-phone-display` | off | Serve display updates to outdated iPhone widgets. The Mac deployment command enables this automatically. |
 | `--key` | none | Require `?key=` on requests (the hosted browser widget accepts a key) |
 
 #### Network access and privacy
@@ -199,14 +199,38 @@ Preview any state without a server using query parameters:
 `?demo=blocked:1`, `?demo=waiting:1,failed:1,done:1,running:2`, `?preset=quiet`, `?preset=ambient`,
 `?quietHours=22:00-07:00`, and `?layout=lamp`.
 
-### Updating an open iPhone widget
+### Deploying to an existing iPhone setup
 
-An open widget may keep its previous HTML in memory. After updating the
-installed script, start the server once with `--update-phone-display` to
-refresh the older iPhone renderer on its next status request. This serves
-the Waiting mark and rendering function from `indicator.html` for 60 seconds
-through `/t3status.js`. JSON responses stay unchanged. The update applies
-only to the open web view and leaves the native host running.
+The default Mac deployment updates the live display and the phone’s installed
+copy together. It requires Xcode’s `devicectl`, Node.js, the existing
+`com.dinervc.t3status` launch agent and a paired iPhone with the T3 Status
+widget already installed in `com.dinervc.jinsb`. Use a trusted network.
+The widget loads executable JavaScript from its configured server over HTTP.
+
+After rebuilding the widget and committing the release, run
+
+```sh
+python3 tools/deploy.py --check
+python3 tools/deploy.py
+```
+
+Use `--device <identifier>` or save the paired device identifier in
+`~/.local/share/t3-island-light/iphone` on the Mac. The command preserves
+widget preferences and launch settings, checks the phone file byte for byte,
+and verifies the new server. It keeps backups under
+`~/.local/share/t3-island-light/releases/` and attempts to restore both files
+if installation or the server health check fails.
+
+The server includes the stylesheet, icons and rendering functions from
+`indicator.html` in an outdated iPhone widget’s next JavaScript response.
+Current widgets receive only status data. Older widgets without version
+support can update during the first 60 seconds after startup. The deployment
+reports whether an iPhone acknowledged the display version. This confirms
+the client version, not the appearance of a particular state on screen.
+
+Changes outside the display sections, including the native host, transport
+and HTML structure, take effect on the next full widget load. The deployment
+command leaves the running host alone.
 
 ### On an iPhone
 

@@ -216,3 +216,36 @@ test("Waiting alone respects quiet hours, connection loss and older servers", ()
   w.page.applyState({ ...legacy, blocked: 1, updated: 0 });
   w.visible(["lost"], "connection lost", "t3code://");
 });
+
+test("two live display releases refresh CSS and marks without stacking handlers", () => {
+  const { execFileSync } = require("node:child_process");
+  const bundle = execFileSync("python3", ["-c",
+    "from tools.build_widget import phone_display; import sys; sys.stdout.buffer.write(phone_display()[1])"
+  ], { cwd: __dirname, encoding: "utf8" });
+  const w = widget("2026-01-01T20:59:00Z", "", { blocked: 1 });
+  const p = w.page, css = { textContent: "" };
+  p.navigator = { userAgent: "iPhone" };
+  p.document.querySelector = name => name === "style" ? css : null;
+  p.document.currentScript = { request: { round: p.round } };
+  const original = p.applyState;
+  vm.runInContext(bundle, p);
+  assert.match(css.textContent, /#plate/);
+  assert.match(p.t3DisplayVersion, /^[a-f0-9]{16}$/);
+  const version = p.t3DisplayVersion, first = p.render;
+  vm.runInContext(bundle, p);
+  assert.equal(p.render, first);
+  const next = bundle.replaceAll(version, "123456789abcdef0").replaceAll("#A3A3A3", "#AABBCC");
+  p.document.currentScript.request.round = {};
+  vm.runInContext(next, p);
+  assert.equal(p.render, first);
+  p.document.currentScript.request.round = p.round;
+  vm.runInContext(next, p);
+  assert.equal(p.applyState, original);
+  assert.equal(p.t3DisplayVersion, "123456789abcdef0");
+  assert.match(p.marks.innerHTML, /#AABBCC/);
+  w.visible(["blocked"], "1 waiting", "t3code://");
+  p.t3Config({preset:"quiet"});
+  w.visible([], "all quiet");
+  p.applyState({ ...p.state, waiting: 1 });
+  w.visible(["waiting"], "1 chat needs input", "t3code://threads/local/chat");
+});
