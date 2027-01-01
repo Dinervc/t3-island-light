@@ -42,8 +42,8 @@ screens 700 pt or narrower use the island layout.
   bars, or usage statistics, and cannot send replies.
 - **Local-only default.** `status_server.py` binds to `127.0.0.1` by default;
   pass `--host` on a trusted network for phone or tablet access. HTTP is
-  unencrypted and unauthenticated by default, and the supplied widget does not
-  send `--key`.
+  unencrypted and unauthenticated by default, and the hosted browser widget supports
+  `--key` through its URL fragment.
 - **Best-effort hiding.** Screen capture and video detection run once per
   second on a best-effort basis; the overlay may still appear in recordings or
   on the Lock Screen.

@@ -21,11 +21,12 @@ HOST = os.path.join(ROOT, "ios-display.js")
 BASES_ARRAY = re.compile(r"""^([ \t]*var\s+bases\s*=\s*)\[(?:\s|,|"[^"]*"|'[^']*')*\](?=\s*;)""", re.M)
 
 
-def widget_html():
-    html = open(HTML, encoding="utf-8").read()
-    html, count = BASES_ARRAY.subn(r"\g<1>__BASES__", html)
+def widget_html(bases="__BASES__"):
+    with open(HTML, encoding="utf-8") as source:
+        html = source.read()
+    html, count = BASES_ARRAY.subn(lambda match: match[1] + bases, html)
     if count != 1:
-        sys.exit("indicator.html: expected one var bases address array")
+        raise ValueError("indicator.html: expected one var bases address array")
     return html
 
 

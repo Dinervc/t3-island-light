@@ -384,6 +384,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/widget":
+            # A relative base keeps browser requests on this host and port.
+            # Remove any addresses configured for standalone use before serving.
+            try:
+                from tools.build_widget import widget_html
+                body = widget_html('[""]').encode()
+            except (ImportError, OSError, ValueError):
+                self.send_error(503, "Widget assets unavailable")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path not in ("/t3status.json", "/status", "/t3status.js"):
             self.send_response(404)
             self.end_headers()

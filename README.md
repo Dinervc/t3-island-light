@@ -133,7 +133,7 @@ python3 status_server.py
 | `--project` | parent folder | T3 Code project workspace to monitor |
 | `--done-seconds` | `15` | Unused (Done clears on visit, settle, or a newer run) |
 | `--failed-minutes` | `15` | How long failed runs remain counted |
-| `--key` | none | Require `?key=` on requests (**the supplied widget does not send a key**) |
+| `--key` | none | Require `?key=` on requests (the hosted browser widget accepts a key) |
 
 #### Network access and privacy
 
@@ -145,7 +145,7 @@ configure the same URL in the widget.
 > HTTP is unencrypted, `Access-Control-Allow-Origin: *` is set, and
 > authentication is off by default. Exposing `--host 0.0.0.0` lets any reachable
 > client read activity counts, timing metadata, and thread/environment IDs.
-> Enabling `--key` blocks the supplied widget because it sends no key.
+> The hosted browser widget supports `--key`. The embedded overlay requires a server with authentication off.
 
 Responses never include chat titles or message content. The server opens
 `statev2.sqlite` read-only and stores only pending run IDs in
@@ -182,8 +182,12 @@ the highest-priority glowing state (or are empty). Stale responses preserve
 
 ### In a browser
 
-Open `indicator.html` on the machine running the server. The page background is
-transparent and remains blank until the first reply or the ~30-second timeout.
+Open `http://localhost:8787/widget` for a full-screen lamp on black. On a
+phone, open the same path using the server's trusted LAN or VPN address.
+The widget uses the address and port you opened. With `--key`, append
+`#key=<URL-encoded key>` to the link. The browser sends it with same-origin
+status requests. Treat the link as a credential. The page itself is public.
+You can also open `indicator.html` directly on the server computer.
 
 Preview any state without a server using query parameters:
 `?demo=waiting:1,failed:1,done:1,running:2`, `?preset=quiet`, `?preset=ambient`,

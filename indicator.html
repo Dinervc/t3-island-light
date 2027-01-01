@@ -141,6 +141,10 @@
     var bases = ["http://localhost:8787"];
 
     var cfg = { preset: "standard", quietHours: "", doneSeconds: 15, failedMinutes: 15, layout: "auto" };
+    if (bases.length === 1 && bases[0] === "" && location.pathname === "/widget") {
+      cfg.layout = "lamp";
+      document.documentElement.style.backgroundColor = "#000";
+    }
     var layout = { island: { x: 157.3, y: 14, w: 125.3, h: 36.7 }, screen: { w: 440, h: 956 }, orientation: "portrait", lowPower: false, cornerRadius: 0 };
     var state = { running: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
 
@@ -453,6 +457,11 @@
         }
       };
       s.src = bases[base] + "/t3status.js?" + (snapshot ? "" : "since=" + lastRev + "&") + "t=" + Date.now();
+      // Only the hosted page uses a relative base. Keep its optional key on this origin.
+      if (bases[base] === "" && location.pathname === "/widget") {
+        var key = new URLSearchParams(location.hash.slice(1)).get("key");
+        if (key) s.src += "&key=" + encodeURIComponent(key);
+      }
       r.pending.push(s);
       document.head.appendChild(s);
     }
