@@ -20,7 +20,7 @@ class StatusServerTests(unittest.TestCase):
         server._done_pending = set()
         server._live_completed = set()
         server._done_loaded = None
-        server._cache = (0, server.encode())
+        server._cache = (time.monotonic() + server.STALE_SECONDS, server.encode())
         server._rev = 0
         server._signature = None
         self._tmp = tempfile.TemporaryDirectory()
@@ -305,6 +305,94 @@ class StatusServerTests(unittest.TestCase):
             show.side_effect = None
             clock.return_value += 4
             self.assertEqual(json.loads(server.refresh_summary())["running"], 1)
+
+    def test_held_poll_expires_once_and_wakes_on_identical_recovery(self):
+        rows = [("chat", "r", "running", None, True, False, None)]
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server, "environment_id", return_value="env"), \
+                patch.object(server.time, "monotonic", return_value=10) as clock:
+            fresh = json.loads(server.refresh_summary())
+            clock.return_value += 2
+
+            def stall(timeout):
+                self.assertEqual(timeout, server.STALE_SECONDS - 2)
+                clock.return_value += timeout
+                return False
+
+            with patch.object(server._cond, "wait", side_effect=stall) as wait:
+                stale = server.wait_for_change(fresh["rev"])
+                wait.assert_called_once()
+                self.assertEqual(stale, server.encode(rev=fresh["rev"] + 1))
+                self.assertEqual(server.summary(), stale)
+                self.assertEqual(server.wait_for_change(fresh["rev"]), stale)
+                wait.assert_called_once()
+
+            def recover(timeout):
+                self.assertEqual(timeout, server.HOLD_SECONDS)
+                clock.return_value += 1
+                server.refresh_summary()
+                return True
+
+            stale_rev = json.loads(stale)["rev"]
+            with patch.object(server._cond, "wait", side_effect=recover) as wait, \
+                    patch.object(server._cond, "notify_all") as notify:
+                recovered = json.loads(server.wait_for_change(stale_rev))
+                wait.assert_called_once()
+                notify.assert_called_once()
+            self.assertEqual(recovered["rev"], stale_rev + 1)
+            self.assertGreater(recovered["updated"], 0)
+            self.assertEqual((recovered["waiting"], recovered["thread"]), (1, "chat"))
+
+    def test_late_refresh_cannot_end_or_restart_a_stale_hold(self):
+        with patch.object(server, "read_index", return_value=[]), \
+                patch.object(server, "environment_id", return_value="") as environment, \
+                patch.object(server.time, "monotonic", return_value=10) as clock:
+            fresh = json.loads(server.refresh_summary())
+            clock.return_value += server.STALE_SECONDS
+            stale = server.summary()
+            self.assertEqual(stale, server.encode(rev=fresh["rev"] + 1))
+
+            def slow_lookup():
+                clock.return_value += server.STALE_SECONDS
+                return "env"
+
+            environment.side_effect = slow_lookup
+            with patch.object(server._cond, "notify_all") as notify:
+                self.assertEqual(server.refresh_summary(), stale)
+                notify.assert_not_called()
+
+            def timeout(seconds):
+                self.assertEqual(seconds, server.HOLD_SECONDS)
+                clock.return_value += seconds
+                return False
+
+            with patch.object(server._cond, "wait", side_effect=timeout) as wait:
+                self.assertEqual(server.wait_for_change(json.loads(stale)["rev"]), stale)
+                wait.assert_called_once()
+
+    def test_unchanged_refresh_extends_freshness_but_not_poll_deadline(self):
+        with patch.object(server, "read_index", return_value=[]), \
+                patch.object(server, "environment_id", return_value=""), \
+                patch.object(server.time, "monotonic", return_value=10) as clock:
+            fresh = json.loads(server.refresh_summary())
+            waits = []
+
+            def renew(timeout):
+                waits.append(timeout)
+                self.assertLessEqual(len(waits), 2)
+                if len(waits) == 1:
+                    clock.return_value += 4
+                    server.refresh_summary()
+                    clock.return_value += 1
+                else:
+                    clock.return_value += timeout
+                return False
+
+            with patch.object(server._cond, "wait", side_effect=renew):
+                result = server.wait_for_change(fresh["rev"], timeout=7)
+            self.assertEqual(waits, [5, 2])
+            self.assertEqual(json.loads(result)["rev"], fresh["rev"])
+            self.assertGreater(json.loads(result)["updated"], 0)
 
     def test_wait_for_change_returns_on_rev(self):
         server._rev = 5

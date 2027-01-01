@@ -133,7 +133,8 @@ def environment_id():
         return ""
 
 
-_cache = (0.0, encode())
+# Allow the first refresh the same grace period as subsequent ones.
+_cache = (time.monotonic() + STALE_SECONDS, encode())
 _checks = {}
 _wait_checks = {}
 _done_until = {}
@@ -344,11 +345,16 @@ def refresh_summary():
     signature = (*counts, oldest_since, thread)
     environment = environment_id()
     with _cond:
+        expires = start + STALE_SECONDS
+        now = time.monotonic()
+        if now >= expires:
+            # A refresh that stalled cannot signal recovery.
+            return _current_locked(now)[1]
         changed = signature != _signature
         rev = _rev + 1 if changed else _rev
         body = encode(*counts, updated=int(wall), rev=rev, oldest_waiting=int(oldest),
                       thread=thread, environment=environment)
-        _cache = (start + STALE_SECONDS, body)
+        _cache = (expires, body)
         _signature = signature
         _rev = rev
         if changed:
@@ -356,19 +362,37 @@ def refresh_summary():
     return body
 
 
+def _current_locked(now):
+    global _cache, _rev, _signature
+    # Publish expiry once, even with multiple readers and a stalled worker.
+    # No deadline while stale. Clearing the signature makes recovery visible
+    # even if the worker comes back with exactly the previous counts.
+    expires, _ = _cache
+    if expires and now >= expires:
+        _rev += 1
+        _cache = (0.0, encode(rev=_rev))
+        _signature = None
+        _cond.notify_all()
+    return _cache
+
+
 def summary():
     with _cond:
-        expires, body = _cache
-        rev = _rev
-    # Enforce expiry here even if the worker itself is stalled. The widget
-    # treats every successful JSONP callback as fresh.
-    return body if time.monotonic() < expires else encode(rev=rev)
+        return _current_locked(time.monotonic())[1]
 
 
 def wait_for_change(since, timeout=HOLD_SECONDS):
+    deadline = time.monotonic() + timeout
     with _cond:
-        _cond.wait_for(lambda: since != _rev, timeout)
-        return summary()
+        while True:
+            now = time.monotonic()
+            expires, body = _current_locked(now)
+            if since != _rev or now >= deadline:
+                return body
+            # Unchanged refreshes extend expiry silently. Recheck at the
+            # previous expiry without extending the client's original hold.
+            wake = min(deadline, expires) if expires else deadline
+            _cond.wait(wake - now)
 
 
 def refresh_loop():
