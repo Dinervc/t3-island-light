@@ -123,7 +123,7 @@
 </style>
 </head>
 <body>
-  <div id="stage">
+  <div id="stage" aria-hidden="true">
     <div id="frame">
       <div id="rimA" class="rim"></div>
       <div id="rimB" class="rim"></div>
@@ -135,7 +135,7 @@
       </div>
     </div>
   </div>
-  <div id="sr" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
+  <div id="sr" role="status" aria-live="polite" aria-atomic="true" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
   <script>
     // Status server addresses, tried in order. See README, "Addresses".
     var bases = ["http://localhost:8787"];
@@ -282,20 +282,52 @@
       if (marks.dataset.html !== html) { marks.innerHTML = html; marks.dataset.html = html; sizePlate(); }
     }
 
+    // Existing status replies and focus events can catch a manual clock or
+    // time zone change even when the server has nothing new to show.
+    var quietClock = null;
+    function clockChanged(now) {
+      return quietClock && nextRender && (now >= nextRender || new Date(now).getTimezoneOffset() !== quietClock.offset ||
+        Math.abs(now - performance.now() - quietClock.origin) > 1000);
+    }
+
     function quietNow(now) {
       if (!cfg.quietHours) return false;
       var m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(cfg.quietHours);
       if (!m) return false;
-      var date = new Date(now), mins = date.getHours() * 60 + date.getMinutes();
       var a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
       if (a === b || a >= 1440 || b >= 1440 || +m[2] >= 60 || +m[4] >= 60) return false;
-      var quiet = a < b ? (mins >= a && mins < b) : (mins >= a || mins < b);
+
+      function minute(date) { return date.getHours() * 60 + date.getMinutes(); }
+      function inside(t) { return a < b ? t >= a && t < b : t >= a || t < b; }
+
+      var date = new Date(now);
+      var quiet = inside(minute(date));
       var boundary = quiet ? b : a;
-      if (boundary <= mins) date.setDate(date.getDate() + 1);
-      date.setHours(Math.floor(boundary / 60), boundary % 60, 0, 0);
-      // During a repeated hour setHours can select the earlier occurrence.
-      if (date.getTime() > now) renderAt(date.getTime());
-      else renderAt(now + (boundary - mins) * 60000 - now % 60000);
+      quietClock = { offset: date.getTimezoneOffset(), origin: now - performance.now() };
+
+      // Project the boundary at the current offset. If the offset changes
+      // first, the jump itself can enter or leave Quiet Hours. Otherwise
+      // recalculate from the new local time without waking the page.
+      var at = now - now % 60000;
+      do {
+        var delta = (boundary - minute(date) + 1440) % 1440;
+        var offset = date.getTimezoneOffset();
+        var next = new Date(at + delta * 60000);
+        if (next.getTimezoneOffset() === offset) {
+          at = next.getTime();
+          break;
+        }
+        // Find the first minute with the new offset, even for half-hour shifts.
+        var lo = 0, hi = delta;
+        while (hi - lo > 1) {
+          var mid = Math.floor((lo + hi) / 2);
+          if (new Date(at + mid * 60000).getTimezoneOffset() === offset) lo = mid;
+          else hi = mid;
+        }
+        at += hi * 60000;
+        date = new Date(at);
+      } while (inside(minute(date)) === quiet);
+      renderAt(at);
       return quiet;
     }
 
@@ -314,6 +346,7 @@
       var now = Date.now();
       var waiting = num(state.waiting), failed = num(state.failed), done = num(state.done), running = num(state.running);
       var preset = cfg.preset || "standard";
+      quietClock = null;
       if (preset === "quiet" || (!lost && (done || running) && quietNow(now))) { done = 0; running = 0; }
 
       var items = [];
@@ -356,16 +389,12 @@
         setRim(null, "");
       }
 
-      // screen reader sentence
-      var parts = [];
-      if (lost) parts.push("connection lost");
-      else {
-        if (waiting) parts.push(waiting + (waiting === 1 ? " chat needs input" : " chats need input"));
-        if (failed) parts.push(failed + (failed === 1 ? " failed" : " failed"));
-        if (done) parts.push(done + " done");
-        if (running) parts.push(running + " running");
-      }
-      var sentence = parts.join(", ") || "all quiet";
+      // Announce exactly the visible states, with full counts even above 9.
+      var sentence = items.map(function (it) {
+        if (it.k === "lost") return "connection lost";
+        if (it.k === "waiting") return it.count + (it.count === 1 ? " chat needs input" : " chats need input");
+        return it.count + " " + it.k;
+      }).join(", ") || "all quiet";
       if (sr.textContent !== sentence) sr.textContent = sentence;
 
       // Deep link for a tap on the island: the chat that makes it glow, else the app.
@@ -525,7 +554,7 @@
       // for a different completion even if the colour and mode are unchanged.
       if (!d.waiting && !d.failed && d.done && (targetChanged || d.done > prev.done)) rimMode = null;
       if (changed) lastChange = now;
-      if (changed || resetWait) render();
+      if (changed || resetWait || clockChanged(now)) render();
     }
 
     window.t3status = function (d) {
@@ -571,8 +600,8 @@
         suspended = false;
         document.documentElement.classList.remove("suspended");
         if (lastReply && Date.now() - lastReply >= 55000) lost = true;
-        render();
       }
+      if (resume || clockChanged(Date.now())) render();
       if (demo) return;
       window.scrollTo(0, 0);
       if (!round || Date.now() - round.start > (held ? HELD_DEADLINE : pollInterval())) startRound(resume);
