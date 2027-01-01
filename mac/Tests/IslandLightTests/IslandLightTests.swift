@@ -116,25 +116,46 @@ final class IslandLightTests: XCTestCase {
         XCTAssertEqual(schedule.failure(), 0.5)
     }
 
-    func testDynamicIslandInScreenCoordinates() throws {
-        let placement = Placement(
-            screen: CGRect(x: 0, y: 0, width: 1736, height: 1133), inset: 40,
-            left: CGRect(x: 0, y: 1093, width: 838.5, height: 40),
-            right: CGRect(x: 897.5, y: 1093, width: 838.5, height: 40))
+    func testPillMeasurementAndPlacement() throws {
+        // Reproduce the native-resolution top strip using a synthetic pill.
+        let sample = CGRect(x: 788, y: 0, width: 160, height: 44)
+        let pixels = CGRect(x: 102, y: 17, width: 116, height: 62)
+        let path = CGPath(roundedRect: pixels, cornerWidth: 31, cornerHeight: 31, transform: nil)
+        let bounds = try XCTUnwrap(IslandMeasurement.bounds(width: 320, height: 88) { x, y in
+            path.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5))
+        })
+        XCTAssertEqual(bounds, pixels)
+        let screen = CGRect(x: 0, y: 0, width: 1736, height: 1133)
+        let placement = Placement(screen: screen, sample: sample,
+                                  measured: bounds.applying(CGAffineTransform(scaleX: 0.5, y: 0.5)))
         let island = try XCTUnwrap(placement.island)
         XCTAssertEqual(island.offsetBy(dx: placement.frame.minX, dy: placement.frame.minY),
-                       CGRect(x: 838.5, y: 1093, width: 59, height: 40))
-        XCTAssertGreaterThanOrEqual(placement.frame.width, 140)
+                       CGRect(x: 839, y: 1093.5, width: 58, height: 31))
+        XCTAssertEqual(placement.badgeAnchor.y, island.midY)
+        XCTAssertLessThan(placement.badgeAnchor.x, island.minX)
+        XCTAssertGreaterThanOrEqual(placement.badgeAnchor.x, 140)
+    }
+
+    func testMeasurementRejectsBlankOrRectangularAreas() {
+        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { _, _ in false })
+        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { _, _ in true })
+        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { x, y in
+            (102..<218).contains(x) && (17..<79).contains(y)
+        })
     }
 
     func testPlacementOnSecondaryDisplay() throws {
         let screen = CGRect(x: -1600, y: -100, width: 1600, height: 1000)
-        let area = CGRect(x: 0, y: 0, width: 710, height: 32)
-        let placement = Placement(screen: screen, inset: 32, left: area, right: area)
-        XCTAssertEqual(placement.frame.midX, -800)
-        XCTAssertEqual(placement.frame.maxY, 900)
-        XCTAssertEqual(try XCTUnwrap(placement.island).width, 180)
-        let fallback = Placement(screen: screen, inset: 0, left: nil, right: nil)
+        let sample = CGRect(x: -864, y: 200, width: 128, height: 36)
+        let measured = CGRect(x: 16, y: 6, width: 96, height: 24)
+        let placement = Placement(screen: screen, sample: sample, measured: measured)
+        let island = try XCTUnwrap(placement.island)
+        XCTAssertEqual(placement.frame.minX + island.midX, -800)
+        XCTAssertEqual(placement.frame.minY + island.maxY, 894)
+        let unavailable = Placement(screen: screen, sample: sample, measured: nil)
+        XCTAssertNil(unavailable.island)
+        XCTAssertLessThan(unavailable.frame.minX + unavailable.badgeAnchor.x, sample.minX)
+        let fallback = Placement(screen: screen, sample: nil, measured: nil)
         XCTAssertNil(fallback.island)
         XCTAssertEqual(fallback.frame.midX, -800)
         XCTAssertEqual(fallback.frame.maxY, 900)

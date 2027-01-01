@@ -188,7 +188,8 @@ the revision again, even when the counts match the last healthy snapshot.
 
 ## Run on macOS
 
-The [Swift package](mac/) requires macOS 13 or later and Swift 5.9 or later.
+The [Swift package](mac/) runs on macOS 13 or later. To build it, use
+the macOS 15.2 SDK or later and Swift 5.9 or later.
 [Start the server](#run-the-server) once, or use your existing server. From
 the repository root in a separate Terminal window, run
 
@@ -198,13 +199,19 @@ swift run --package-path mac IslandLight
 ```
 
 Stop with **Control-C**. The app runs without a Dock icon or menu. A transparent
-AppKit panel follows the built-in display across Spaces. It draws a small black
-capsule just below Dynamic Island and a pill-shaped rim around the island.
-The app measures the gap between the display’s two top auxiliary areas and
-uses its safe-area height. On displays without Dynamic Island, the rim follows
-the capsule at the top center. In clamshell mode the app uses the primary
-display. Clicks pass through to the underlying app or menu bar. Idle hides
-the panel entirely.
+AppKit panel follows the built-in display across Spaces. The rim traces
+Dynamic Island. The marks sit to its left, clear of the status icons on the
+right. Clicks pass through to the underlying app or menu bar. Idle hides the
+panel entirely. In clamshell mode the app uses the primary display.
+
+On macOS 15.2 or later, if screen capture access is already granted, the app
+uses ScreenCaptureKit to measure the visible pill. The menu-bar safe area
+only locates the search region. The first visible state after launch or a
+display change samples a small strip at the top center once. Only the
+geometry is retained. No image is saved or sent. The app never requests
+permission. When access is unavailable or the pill is indistinguishable
+from the background, the rim follows the marks beside the search region.
+On screens without Dynamic Island, the marks appear at the top center.
 
 The default server is `http://127.0.0.1:8787`. To change it or the display
 settings, pass options after the executable name, for example

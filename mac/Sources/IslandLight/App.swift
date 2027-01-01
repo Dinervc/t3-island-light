@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let panel = Overlay()
     private var indicator = Indicator()
     private var shown: Presentation?
+    private var placement: Placement?
+    private var measurement: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var paused = Set<String>()
 
@@ -52,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ] {
             source.addObserver(self, selector: #selector(activity(_:)), name: name, object: nil)
         }
-        for name in [NSApplication.didChangeScreenParametersNotification, .NSSystemTimeZoneDidChange,
+        center.addObserver(self, selector: #selector(displayChanged),
+                           name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        for name in [Notification.Name.NSSystemTimeZoneDidChange,
                      .NSSystemClockDidChange, .NSProcessInfoPowerStateDidChange] {
             center.addObserver(self, selector: #selector(refresh), name: name, object: nil)
         }
@@ -97,9 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hide() {
+        measurement?.cancel()
+        measurement = nil
         panel.orderOut(nil)
         panel.contentView = nil
         shown = nil
+    }
+
+    @objc private func displayChanged() {
+        placement = nil
+        hide()
+        render()
     }
 
     @objc private func refresh() {
@@ -113,10 +125,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let now = Date()
         let state = indicator.display(at: now, preset: settings.preset, quietHours: settings.hours)
         if state != shown {
-            if !state.marks.isEmpty, let placement = Placement.current() {
-                panel.show(state, on: placement)
-            } else {
+            if state.marks.isEmpty {
                 hide()
+            } else if let placement {
+                panel.show(state, on: placement)
+            } else if measurement == nil {
+                measurement = Task { [weak self] in
+                    guard let self else { return }
+                    let result = await Placement.current()
+                    guard !Task.isCancelled else { return }
+                    self.measurement = nil
+                    self.placement = result
+                    if result != nil { self.refresh() }
+                }
             }
             shown = state
         }

@@ -1,38 +1,5 @@
 import AppKit
 
-struct Placement: Equatable {
-    let frame: CGRect
-    let island: CGRect?
-
-    init(screen: CGRect, inset: CGFloat, left: CGRect?, right: CGRect?) {
-        // Auxiliary widths are independent of the display's global origin.
-        if inset > 0, let left, let right, left.width > 0, right.width > 0,
-           screen.width > left.width + right.width {
-            let width = screen.width - left.width - right.width
-            // Three 9+ groups can be wider than the Dynamic Island.
-            let panelWidth = max(160, width + 24)
-            let margin = (panelWidth - width) / 2
-            frame = CGRect(x: screen.minX + left.width - margin, y: screen.maxY - inset - 28,
-                           width: panelWidth, height: inset + 28)
-            island = CGRect(x: margin, y: 28, width: width, height: inset)
-        } else {
-            frame = CGRect(x: screen.midX - 80, y: screen.maxY - inset - 32, width: 160, height: 32)
-            island = nil
-        }
-    }
-
-    @MainActor static func current() -> Placement? {
-        let builtIn = NSScreen.screens.first {
-            guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            else { return false }
-            return CGDisplayIsBuiltin(id.uint32Value) != 0
-        }
-        guard let screen = builtIn ?? NSScreen.screens.first else { return nil }
-        return Placement(screen: screen.frame, inset: screen.safeAreaInsets.top,
-                         left: screen.auxiliaryTopLeftArea, right: screen.auxiliaryTopRightArea)
-    }
-}
-
 private extension Kind {
     var color: NSColor {
         let rgb: Int
@@ -94,7 +61,7 @@ private final class Badge: NSView {
     let size: CGFloat
     let labels: [NSAttributedString]
 
-    init(marks: [Mark], center: CGPoint, contrast: Bool) {
+    init(marks: [Mark], placement: Placement, contrast: Bool) {
         self.marks = marks
         size = contrast ? 11 : 10
         let font = NSFont.monospacedDigitSystemFont(ofSize: contrast ? 13 : 12, weight: .semibold)
@@ -103,7 +70,9 @@ private final class Badge: NSView {
         let width = labels.reduce(CGFloat(marks.count) * (size + 10) + 6) {
             $0 + ($1.length > 0 ? 3 + ceil($1.size().width) : 0)
         }
-        super.init(frame: CGRect(x: center.x - width / 2, y: center.y - 9, width: width, height: 18))
+        let anchor = placement.badgeAnchor
+        let x = placement.beside ? anchor.x - width : anchor.x - width / 2
+        super.init(frame: CGRect(x: x, y: anchor.y - 9, width: width, height: 18))
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(marks.map {
@@ -159,9 +128,7 @@ final class Overlay: NSPanel {
         host.wantsLayer = true
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let badge = Badge(marks: state.marks,
-                          center: CGPoint(x: host.bounds.midX, y: placement.island == nil ? 16 : 12),
-                          contrast: contrast)
+        let badge = Badge(marks: state.marks, placement: placement, contrast: contrast)
         host.addSubview(badge)
         contentView = host
         if let kind = state.rim {
@@ -171,9 +138,7 @@ final class Overlay: NSPanel {
             let stroke: CGFloat = contrast ? 2.5 : 1.5
             for offset in double ? [stroke / 2, stroke / 2 + 3.5] : [stroke / 2] {
                 let target = placement.island ?? badge.frame
-                var pill = target.insetBy(dx: -offset, dy: -offset)
-                // Keep the top stroke on screen when the safe area reaches the bezel.
-                pill.size.height = min(pill.maxY, host.bounds.maxY - stroke / 2) - pill.minY
+                let pill = target.insetBy(dx: -offset, dy: -offset)
                 let radius = min(pill.width, pill.height) / 2
                 path.addRoundedRect(in: pill, cornerWidth: radius, cornerHeight: radius)
             }
