@@ -38,7 +38,7 @@ highest-priority glowing state.
 
 - **Computer:** macOS or Linux running T3 Code and Python 3.7+ (standard
   library only), with `status_server.py` running.
-- **iPhone or iPad:** a separate script host targeting **iOS and iPadOS
+- **iPhone or iPad:** a script host such as [JinSB](https://github.com/34306/jinsb) 2.3.0 targeting **iOS and iPadOS
   27.0–27.2.1** that can create system-level UIKit windows and expose the
   helpers listed in [README.md](../README.md#on-an-iphone). The host is not
   included. Tested on iPhone 17 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5)

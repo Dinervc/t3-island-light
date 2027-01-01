@@ -189,10 +189,11 @@ Preview any state without a server using query parameters:
 ### On an iPhone
 
 `ios-display.js` is not a standalone app or web page. On iPhone and iPad it
-runs inside a separately supplied script host capable of creating system-level
-UIKit windows. Displaying status requires `cls`, `views`, `pref`, `log`,
-`every`, `onSwitch`, and `onPrefs`. `hook` is optional—only tap-to-open needs
-`hook` and an installed `t3code://` handler.
+runs inside a script host capable of creating system-level UIKit windows —
+tested with [JinSB](https://github.com/34306/jinsb) 2.3.0. Displaying status
+requires `cls`, `views`, `pref`, `log`, `every`, `onSwitch`, and `onPrefs`.
+`hook` is optional—only tap-to-open needs `hook` and an installed `t3code://`
+handler.
 
 Load `ios-display.js` in the host and configure `servers` (see
 [Addresses](#addresses)). The script reads Dynamic Island bounds from

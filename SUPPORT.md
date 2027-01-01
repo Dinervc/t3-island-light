@@ -16,9 +16,9 @@ All other devices and OS versions are untested.
 - **Computer:** macOS or Linux (POSIX process handling), T3 Code, and Python
   3.7+ running `status_server.py`.
 - **iPhone or iPad:** a network path to the server (home Wi-Fi or VPN) plus a
-  separately supplied script host capable of creating system-level UIKit
-  windows and providing `cls`, `views`, `pref`, `log`, `every`, `onSwitch`, and
-  `onPrefs`. The host is not included.
+  script host capable of creating system-level UIKit windows and providing
+  `cls`, `views`, `pref`, `log`, `every`, `onSwitch`, and `onPrefs`. Tested with
+  [JinSB](https://github.com/34306/jinsb) 2.3.0; the host is not included.
 - **Tap-to-open (optional):** status display works without `hook`. Tapping the
   island to open T3 Code requires `hook` from the host and an installed app
   that handles `t3code://` URLs.
