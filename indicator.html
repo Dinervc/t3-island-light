@@ -277,7 +277,7 @@
       if (!arc) return;
       // Continue from the original start time after a redraw or resume.
       var elapsed = Math.max(0, now - runningSince);
-      if (suspended || document.hidden || layout.lowPower || (reducedMotion && reducedMotion.matches) || elapsed >= 24000) {
+      if (suspended || document.hidden || layout.lowPower || (reducedMotion && reducedMotion.matches) || elapsed >= 6000) {
         arc.classList.remove("spin");
       } else if (!arc.classList.contains("spin")) {
         arc.style.animationDelay = -elapsed + "ms";
@@ -351,9 +351,9 @@
       } else if (waiting) {
         var mode = "steady";
         if (reducedMotion && reducedMotion.matches) mode = "double";
-        else if (!layout.lowPower && now < waitingSince + 300000) {
-          mode = now < waitingSince + 30000 ? "pulse" : "slow";
-          renderAt(waitingSince + (mode === "pulse" ? 30000 : 300000));
+        else if (!layout.lowPower && now < waitingSince + 15000) {
+          mode = "pulse";
+          renderAt(waitingSince + 15000);
         }
         setRim(COLOR.waiting, mode);
       } else if (failed) {
@@ -462,7 +462,7 @@
           endRound();
           confirmedHold = false;
           nextTimer = setTimeout(startRound, retryDelay);
-          retryDelay = Math.min(retryDelay * 2, 10000);
+          retryDelay = Math.min(retryDelay * 2, 30000);
         }
       };
       s.src = bases[base] + "/t3status.js?" + (snapshot ? "" : "since=" + lastRev + "&") + "t=" + Date.now();
