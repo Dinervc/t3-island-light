@@ -44,8 +44,8 @@ The red cross for failed runs has the lowest contrast against black at
 - Verify VoiceOver access inside the script host and evaluate a 30-second
   cooldown on announcements for new requests and failures.
 - Measure request volume, battery impact, and end-to-end latency on device.
-  Reaching the original 15-second disconnect target would require shortening
-  the 20-second long-poll hold.
+  Measure server-worker stalls separately from a lost network path. The server
+  can report the former at cache expiry during a 45-second long poll.
 
 ## Original proposal
 

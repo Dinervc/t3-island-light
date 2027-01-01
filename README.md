@@ -54,7 +54,7 @@ When several states apply at once:
 - **Completion and startup timing.** The server discovers unseen completions
   from the last 24 hours; **Done** clears once you visit or settle the chat, or
   when a newer run replaces it. Initial startup looks blank until the first
-  reply arrives or the 30-second timeout expires. Stale server data
+  reply arrives or the 55-second timeout expires. Stale server data
   (`updated: 0`) shows the dashed ring immediately.
 - **Layout and taps.** On screens up to 700 pt wide, marks sit in a black
   capsule above Dynamic Island and the rim hugs the pill. Above 700 pt, the
@@ -169,8 +169,9 @@ curl http://localhost:8787/status
 `updated` is a Unix timestamp, `oldestWaiting` is the estimated age in seconds
 of the oldest wait, and `rev` increments whenever counts, `oldestWaiting`, or
 `thread` changes. `thread` and `environment` identify the newest-updated chat in
-the highest-priority glowing state (or are empty). Stale responses preserve
-`rev`, zero the counts and timestamp, and clear the IDs.
+the highest-priority glowing state (or are empty). When cached status expires, the server publishes one new revision with zero
+counts, a zero timestamp, and empty IDs. The next successful refresh advances
+the revision again, even when the counts match the last healthy snapshot.
 
 | Path | Response |
 | --- | --- |
@@ -250,6 +251,7 @@ Unit tests use fixture data and do not require T3 Code:
 
 ```sh
 python3 -m unittest -v
+node --test test_indicator.js test_widget_transport.cjs
 node --test test_widget_transport.cjs
 ```
 
