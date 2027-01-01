@@ -437,6 +437,10 @@ def refresh_loop():
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Optional, short deployment window for already-open iPhone web widgets.
+    renderer = b""
+    renderer_until = 0
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
@@ -474,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
             body = summary()
         if path == "/t3status.js":
             body = b"t3status(" + body + b");"
+            if self.renderer and time.monotonic() < self.renderer_until:
+                body = self.renderer + body
             content_type = "application/javascript"
         else:
             content_type = "application/json"
@@ -498,11 +504,17 @@ def main():
     ap.add_argument("--done-seconds", type=float, default=DONE_PULSE_SECONDS)
     ap.add_argument("--failed-minutes", type=float, default=FAILED_SECONDS / 60)
     ap.add_argument("--key", default="", help="optional access key required as ?key=")
+    ap.add_argument("--update-phone-display", action="store_true",
+                    help="include the Waiting renderer for older iPhone widgets for 60 seconds")
     args = ap.parse_args()
     PROJECT = Path(args.project).resolve()
     DONE_PULSE_SECONDS = args.done_seconds
     FAILED_SECONDS = args.failed_minutes * 60
     KEY = args.key
+    if args.update_phone_display:
+        from tools.build_widget import phone_renderer
+        Handler.renderer = phone_renderer()
+        Handler.renderer_until = time.monotonic() + 60
     threading.Thread(target=refresh_loop, daemon=True).start()
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

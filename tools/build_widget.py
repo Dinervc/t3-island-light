@@ -30,6 +30,34 @@ def widget_html(bases="__BASES__"):
     return html
 
 
+def phone_renderer():
+    """Bundle the web display for iPhone widgets predating the Waiting mark."""
+    html = widget_html()
+    icon = re.search(r"^      blocked: (.*?</svg>'),$", html, re.M | re.S)
+    render = re.search(r"^    function render\(\) \{.*?^    \}$", html, re.M | re.S)
+    if not icon or not render:
+        raise ValueError("Missing Waiting mark or renderer in indicator.html")
+    # Share the same renderer with the embedded version. The original widget
+    # only checks four counts, so a Waiting-only transition also needs a redraw.
+    return ("""(function () {
+  if (!/iPhone/.test(navigator.userAgent) || !window.MARK || MARK.blocked ||
+      !window.t3Layout || !window.t3Config ||
+      !window.renderMarks || !window.publishTitle || !window.applyState ||
+      !window.layout || !layout.screen || Math.min(layout.screen.w, layout.screen.h) > 700 ||
+      !document.currentScript || !document.currentScript.request) return;
+  MARK.blocked = """ + icon.group(1) + """;
+  window.render = """ + render.group(0).strip() + """;
+  var original = window.applyState;
+  window.applyState = function (d) {
+    var previous = state.blocked;
+    original(d);
+    if (previous !== d.blocked) render();
+  };
+  render();
+})();
+""").encode()
+
+
 def main():
     check = "--check" in sys.argv
     host = open(HOST, encoding="utf-8").read()

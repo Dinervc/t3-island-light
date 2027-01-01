@@ -1,13 +1,38 @@
 import http.client
+import json
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 import status_server
+from tools.build_widget import phone_renderer
 
 
 class HostedWidgetTests(unittest.TestCase):
+    def test_renderer_expires_and_never_changes_json(self):
+        class Update(status_server.Handler):
+            renderer = phone_renderer()
+            renderer_until = time.monotonic() + 60
+
+        self.assertIn(b'MARK.blocked', Update.renderer)
+        self.assertNotIn(b'__BASES__', Update.renderer)
+        with ThreadingHTTPServer(("127.0.0.1", 0), Update) as server:
+            def get(path):
+                client = http.client.HTTPConnection(*server.server_address, timeout=2)
+                try:
+                    client.request("GET", path)
+                    server.handle_request()
+                    return client.getresponse().read()
+                finally:
+                    client.close()
+
+            self.assertIn("blocked", json.loads(get("/status")))
+            self.assertTrue(get("/t3status.js").startswith(Update.renderer + b"t3status("))
+            Update.renderer_until = 0
+            self.assertTrue(get("/t3status.js").startswith(b"t3status("))
+
     def test_public_widget_points_only_at_its_keyed_server(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), status_server.Handler) as server, \
                 patch.object(status_server, "KEY", "fixture"):

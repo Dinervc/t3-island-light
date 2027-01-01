@@ -186,7 +186,7 @@ test("a boundary during a failure leaves its original rim deadline intact", () =
 test("Waiting is static, distinct from input, and updates on count changes alone", () => {
   const w = widget("2026-01-01T20:59:00Z", "", { blocked: 1 });
   w.visible(["blocked"], "1 waiting", "t3code://");
-  assert.match(w.page.marks.innerHTML, /stroke="#A3A3A3".*<circle cx="12" cy="12" r="1"/);
+  assert.match(w.page.marks.innerHTML, /stroke="#A3A3A3".*<circle cx="12" cy="12" r="2[.]5" fill="#A3A3A3" stroke="none"/);
   w.page.t3Config({ preset: "ambient" });
   assert.equal(w.page.rimActive, null);
   w.deadline();

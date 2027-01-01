@@ -135,6 +135,7 @@ python3 status_server.py
 | `--project` | parent folder | T3 Code project workspace to monitor |
 | `--done-seconds` | `15` | Unused (Done clears on visit, settle, or a newer run) |
 | `--failed-minutes` | `15` | How long failed runs remain counted |
+| `--update-phone-display` | off | For the first 60 seconds, include the Waiting renderer in the widget JavaScript feed for already-open iPhone views |
 | `--key` | none | Require `?key=` on requests (the hosted browser widget accepts a key) |
 
 #### Network access and privacy
@@ -197,6 +198,15 @@ You can also open `indicator.html` directly on the server computer.
 Preview any state without a server using query parameters:
 `?demo=blocked:1`, `?demo=waiting:1,failed:1,done:1,running:2`, `?preset=quiet`, `?preset=ambient`,
 `?quietHours=22:00-07:00`, and `?layout=lamp`.
+
+### Updating an open iPhone widget
+
+An open widget may keep its previous HTML in memory. After updating the
+installed script, start the server once with `--update-phone-display` to
+refresh the older iPhone renderer on its next status request. This serves
+the Waiting mark and rendering function from `indicator.html` for 60 seconds
+through `/t3status.js`. JSON responses stay unchanged. The update applies
+only to the open web view and leaves the native host running.
 
 ### On an iPhone
 
