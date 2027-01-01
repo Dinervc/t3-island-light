@@ -418,9 +418,9 @@
 
     // ---- polling ----
     var MIN_GAP = 100, RETRY = 500, HEDGE = 1500, DEADLINE = 5000;
-    var HELD_HEDGE = 6000, HOLD_MS = 45000, HELD_DEADLINE = 50000;
-    var preferred = 0, round = null, nextTimer = null, deadline = DEADLINE, lastRev = 0;
-    var held = true, confirmedHold = false, retryDelay = RETRY, lastReply = 0;
+    var HOLD_MS = 45000, HELD_DEADLINE = HOLD_MS + DEADLINE;
+    var preferred = 0, round = null, nextTimer = null, lastRev = 0;
+    var held = true, retryDelay = RETRY, lastReply = 0;
 
     function pollInterval() {
       var now = Date.now();
@@ -434,29 +434,33 @@
       endRound();
       if (document.hidden || suspended) return;
       if (lostTimer === null) armLostTimer();
-      var r = round = { start: Date.now(), refresh: !!refresh, tried: [], pending: [], timers: [] };
-      var h = held ? HELD_HEDGE : HEDGE, d = held ? HELD_DEADLINE : DEADLINE;
-      // A healthy long poll normally stays silent for 20 s. Avoid racing it
-      // over a second network on every round once we've observed a full hold.
-      if (held && confirmedHold && !refresh) h = HOLD_MS + 1000;
+      // Startup and recovery need an immediate snapshot, even at revision 0.
+      // Only an intentional long poll can legitimately stay silent for 45 s.
+      var snapshot = !!refresh || !lastReply;
+      var r = round = { start: Date.now(), snapshot: snapshot, tried: [], pending: [],
+        deadline: held && !snapshot ? HELD_DEADLINE : DEADLINE };
       ask(r, preferred);
-      if (bases.length > 1 && h < deadline) r.timers.push(setTimeout(function () { askOther(r); }, h));
-      r.timers.push(setTimeout(function () {
-        confirmedHold = false;
-        deadline = d * 2;
-        // A polling endpoint may have regained long-poll support. Fetch a
-        // snapshot before trying a full hold instead of timing out repeatedly.
-        var refreshAfterTimeout = !held;
+      r.timeoutTimer = setTimeout(function () {
+        if (r !== round) return;
+        if (snapshot) return retry();
+        // A legacy endpoint may have regained long-poll support.
         held = true;
-        startRound(refreshAfterTimeout);
-      }, deadline));
+        startRound(true);
+      }, r.deadline);
+    }
+
+    function retry() {
+      endRound();
+      nextTimer = setTimeout(function () { startRound(true); }, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
     }
 
     function endRound() {
       clearTimeout(nextTimer); nextTimer = null;
       var r = round; round = null;
       if (!r) return;
-      r.timers.forEach(clearTimeout);
+      clearTimeout(r.hedgeTimer);
+      clearTimeout(r.timeoutTimer);
       var stalled = r.pending.length > 0;
       r.pending.slice().forEach(function (s) { drop(r, s); });
       if (stalled) window.stop();
@@ -472,18 +476,24 @@
       if (r !== round || r.tried.indexOf(base) >= 0) return;
       r.tried.push(base);
       var s = document.createElement("script");
-      var snapshot = r.refresh || (confirmedHold && base !== preferred);
+      // An alternate must prove reachability without waiting for a change.
+      var snapshot = r.snapshot || base !== preferred;
+      clearTimeout(r.hedgeTimer);
+      if (r.tried.length < bases.length) {
+        var delay = held && !snapshot ? HOLD_MS + 1000 : HEDGE;
+        if (base !== preferred) {
+          // Fit the remaining alternates inside this round, even for long lists.
+          var remaining = r.deadline - (Date.now() - r.start);
+          delay = Math.min(delay, remaining / (bases.length - r.tried.length + 1));
+        }
+        r.hedgeTimer = setTimeout(function () { askOther(r); }, delay);
+      }
       s.request = { round: r, base: base, snapshot: snapshot };
       s.onload = s.onerror = function () {
         drop(r, s);
         if (r !== round) return;
         askOther(r);
-        if (!r.pending.length) {
-          endRound();
-          confirmedHold = false;
-          nextTimer = setTimeout(startRound, retryDelay);
-          retryDelay = Math.min(retryDelay * 2, 30000);
-        }
+        if (!r.pending.length) retry();
       };
       s.src = bases[base] + "/t3status.js?" + (snapshot ? "" : "since=" + lastRev + "&") + "t=" + Date.now();
       // Only the hosted page uses a relative base. Keep its optional key on this origin.
@@ -501,8 +511,7 @@
 
     function armLostTimer() {
       clearTimeout(lostTimer);
-      // The server holds a quiet request for 20 s, so allow more than that
-      // before treating silence as a lost connection.
+      // Allow a full hold plus time to recover via another address.
       lostTimer = setTimeout(function () {
         if (!lost) { lost = true; render(); }
       }, 55000);
@@ -572,16 +581,14 @@
       var req = s && s.request;
       if (!req || req.round !== round || !validStatus(d)) return;
       retryDelay = RETRY;
-      if (preferred !== req.base) confirmedHold = false;
+      if (preferred !== req.base) held = true; // Probe the new address for long-poll support.
       preferred = req.base;
       var elapsed = Date.now() - req.round.start;
       var sameRev = d.rev === lastRev;
       if (!req.snapshot) {
-        if (elapsed < 300 && sameRev) held = confirmedHold = false;
+        if (elapsed < 300 && sameRev) held = false;
         else if (elapsed >= 300) held = true;
-        if (sameRev && elapsed >= HOLD_MS - 1000) confirmedHold = true;
       }
-      deadline = held ? HELD_DEADLINE : DEADLINE;
       drop(req.round, s);
       endRound();
       applyState(d);
@@ -613,12 +620,15 @@
       if (resume || clockChanged(Date.now())) render();
       if (demo) return;
       window.scrollTo(0, 0);
-      if (!round || Date.now() - round.start > (held ? HELD_DEADLINE : pollInterval())) startRound(resume);
+      if (!round || Date.now() - round.start > round.deadline) startRound(resume);
     }
     document.addEventListener("visibilitychange", function () { if (document.hidden) suspend(); else wake(); });
     window.addEventListener("pagehide", function () { pageHidden = true; suspend(); });
     window.addEventListener("pageshow", function () { pageHidden = false; wake(); });
-    ["focus", "online"].forEach(function (e) { window.addEventListener(e, wake); });
+    window.addEventListener("focus", wake);
+    window.addEventListener("online", function () {
+      if (!demo && !suspended && !document.hidden) startRound(true);
+    });
     window.addEventListener("scroll", function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
 
     if (reducedMotion) {
