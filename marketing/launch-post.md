@@ -40,5 +40,7 @@ See the [README](../README.md) for setup and [what to expect](what-to-expect.md)
 for every detail. Licensed under [MIT](../LICENSE) (retain the copyright and
 permission notices).
 
+Use at your own risk; provided "as is", without warranty of any kind.
+
 T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
 or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.

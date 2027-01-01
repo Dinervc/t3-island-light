@@ -62,5 +62,8 @@ relevant log lines with private addresses, tokens, and IDs removed.
 
 ---
 
+**Use at your own risk.** Provided "as is", without warranty of any kind. You
+are responsible for your device, your data and anything else you install.
+
 T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
 or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.

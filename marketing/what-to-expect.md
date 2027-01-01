@@ -97,5 +97,8 @@ widget from connecting because it sends no key.
 [MIT](../LICENSE). Keep the copyright and permission notices in all copies or
 substantial portions of the software. Provided without warranty.
 
+**Use at your own risk.** Provided "as is", without warranty of any kind. You
+are responsible for your device, your data and anything else you install.
+
 T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
 or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.

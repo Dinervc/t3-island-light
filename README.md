@@ -319,5 +319,10 @@ original design brief. The marks evolve the "Marks" variant of an
 [MIT](LICENSE). Keep the copyright and permission notices in all copies or
 substantial portions of the software.
 
+**Use at your own risk.** The software is provided "as is", without warranty of
+any kind. It relies on a script host that creates system-level windows on your
+device; you are responsible for your device, your data and anything else you
+install. Back up before you start.
+
 T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
 or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.
