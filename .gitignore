@@ -13,3 +13,7 @@ __pycache__/
 .env.*
 *.local.*
 local/
+
+# Native macOS client
+mac/.build/
+mac/.swiftpm/

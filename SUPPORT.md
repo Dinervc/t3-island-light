@@ -6,6 +6,7 @@ the machine hosting the server without a script host.
 
 ## Tested devices
 
+- MacBook Pro with Dynamic Island (macOS 27.2)
 - iPhone 17 Pro Max (iOS 27.2)
 - iPad Pro 13-inch (M5) (iPadOS 27.0)
 
@@ -15,6 +16,7 @@ All other devices and OS versions are untested.
 
 - **Computer:** macOS or Linux (POSIX process handling), T3 Code, and Python
   3.7+ running `status_server.py`.
+- **Mac overlay:** macOS 13+ and Swift 5.9+ to build the native client.
 - **iPhone or iPad:** a network path to the server (home Wi-Fi or VPN) plus a
   script host capable of creating system-level UIKit windows and providing
   `cls`, `views`, `pref`, `log`, `every`, `onSwitch`, and `onPrefs`. Tested with
@@ -33,6 +35,7 @@ screens 700 pt or narrower use the island layout.
 | iPhone with Dynamic Island | Marks float above the measured island and the rim follows its pill. Can also appear on the Lock Screen. |
 | iPad (> 700 pt wide) | Marks sit in a top-center capsule and the rim traces the screen border (using the display corner radius, or 0 pt if unavailable). Narrower windows fall back to the island layout. |
 | Other iPhones | Island layout uses a centered fallback position near the top edge. |
+| Native Mac app | Click-through capsule below Dynamic Island, or at the top center on other displays. |
 | Desktop browser | Widget only. Demo mode (`?demo=...`) works without a server. |
 
 ## Scope and limitations

@@ -4,13 +4,14 @@
 
 T3 Island Light is an ambient status indicator for T3 Code. It draws shape-coded
 marks and a rim light around Dynamic Island on iPhone, or along the screen edge
-on iPad. When nothing needs attention, it draws nothing.
+on iPad. A native Mac app follows Dynamic Island on MacBook Pro. When
+nothing needs attention, it draws nothing.
 
 ![An indigo rim around Dynamic Island with an indigo disc, red cross and green check above it](docs/screenshot-iphone.png)
 
 *Demo render: needs input, failed and done at once.*
 
-[States](#what-it-shows) · [How it works](#how-it-works) · [Run the server](#run-the-server) · [Run the widget](#run-the-widget) · [Addresses](#addresses) · [Development](#development) · [Design](#design)
+[States](#what-it-shows) · [How it works](#how-it-works) · [Run the server](#run-the-server) · [Run on macOS](#run-on-macos) · [Run the widget](#run-the-widget) · [Addresses](#addresses) · [Development](#development) · [Design](#design)
 
 ## Supported and tested
 
@@ -93,6 +94,7 @@ T3 Code CLI (live check) ─────┘                                     
 | File | Role |
 | --- | --- |
 | [`status_server.py`](status_server.py) | Local HTTP status server |
+| [`mac/`](mac/) | Native Swift/AppKit Dynamic Island indicator |
 | [`indicator.html`](indicator.html) | Browser widget and source for the embedded iOS copy |
 | [`ios-display.js`](ios-display.js) | iPhone/iPad display script with embedded widget HTML |
 | [`test_status_server.py`](test_status_server.py) | Unit tests for the server |
@@ -183,6 +185,45 @@ the revision again, even when the counts match the last healthy snapshot.
 | `/status`, `/t3status.json` | JSON status object |
 | `/t3status.js` | Same payload wrapped in `t3status({...});` |
 | `/t3status.js?since=<rev>` | Holds up to 45 s if `since` matches the current revision |
+
+## Run on macOS
+
+The [Swift package](mac/) requires macOS 13 or later and Swift 5.9 or later.
+[Start the server](#run-the-server) once, or use your existing server. From
+the repository root in a separate Terminal window, run
+
+```sh
+swift build --package-path mac
+swift run --package-path mac IslandLight
+```
+
+Stop with **Control-C**. The app runs without a Dock icon or menu. A transparent
+AppKit panel follows the built-in display across Spaces. It draws a small black
+capsule just below Dynamic Island and a pill-shaped rim around the island.
+The app measures the gap between the display’s two top auxiliary areas and
+uses its safe-area height. On displays without Dynamic Island, the rim follows
+the capsule at the top center. In clamshell mode the app uses the primary
+display. Clicks pass through to the underlying app or menu bar. Idle hides
+the panel entirely.
+
+The default server is `http://127.0.0.1:8787`. To change it or the display
+settings, pass options after the executable name, for example
+
+```sh
+swift run --package-path mac IslandLight --server http://localhost:8787 --preset ambient --quiet-hours 22:00-07:00
+```
+
+- `--preset standard` uses the [default marks and rim](#what-it-shows).
+  `ambient` adds a steady blue rim for running. `quiet` shows only needs input,
+  failed and connection lost.
+- `--quiet-hours HH:MM-HH:MM` applies quiet mode during those local hours.
+  Overnight ranges work. Reduce Motion and Low Power Mode disable animation.
+- `--server` takes one trusted HTTP or HTTPS base URL without a key. The app
+  fetches `/status` on startup and resume, then holds one revision request
+  at a time. It decodes the JSON inside `t3status(...);` without executing
+  scripts. It suspends requests on display sleep, screen lock or user switch.
+
+Run the native tests with `swift test --package-path mac`.
 
 ## Run the widget
 
@@ -357,8 +398,7 @@ connection-lost state. It respects Reduce Motion, increased contrast, and Low
 Power Mode, and omits sounds, chat titles, progress bars, and usage statistics
 by design.
 
-The illustration below shows an earlier concept — from before I realised how bad
-an idea bringing the notch back would be.
+The illustration below shows the earlier docked design.
 
 ![Concept with six states: idle, running, needs input, failed, done and connection lost](docs/concept.svg)
 
