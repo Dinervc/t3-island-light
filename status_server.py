@@ -62,6 +62,7 @@ WHERE p.workspace_root=? AND p.deleted_at IS NULL AND p.archived_at IS NULL
   AND json_extract(t.payload_json,'$.lineage.sideChat') IS NOT 1
   AND json_extract(t.payload_json,'$.lineage.workflowStep') IS NOT 1
   AND json_extract(t.payload_json,'$.handoff.state') IS NOT 'departed'
+ORDER BY t.updated_at DESC, t.thread_id DESC
 """
 
 _db = None
@@ -90,10 +91,10 @@ def read_index():
         raise
 
 
-def show_thread(tid, timeout):
+def _thread_command(args, timeout):
     # Only one refresh worker. Never wait for pipe EOF after a timeout.
     proc = subprocess.Popen(
-        [T3, "thread", "show", tid, "--messages", "0", "--json"],
+        [T3, "thread", *args, "--json"],
         cwd=PROJECT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, start_new_session=True,
     )
@@ -109,8 +110,12 @@ def show_thread(tid, timeout):
     finally:
         proc.stdout.close()
     if proc.returncode:
-        raise RuntimeError("T3 thread show failed")
-    return json.loads(out)["thread"]
+        raise RuntimeError("T3 thread command failed")
+    return json.loads(out)
+
+
+def show_thread(tid, timeout):
+    return _thread_command(["show", tid, "--messages", "0"], timeout)["thread"]
 
 
 def encode(running=0, waiting=0, failed=0, done=0, total=0, updated=0, rev=0, oldest_waiting=0, thread="", environment=""):
@@ -187,38 +192,52 @@ def _save_done_pending():
         pass
 
 
-def live_status(tid, rid, timeout):
-    thread = show_thread(tid, timeout)
-    if thread["threadId"] != tid:
+def _thread_status(thread, tid, rid):
+    # The run may have changed between the SQLite read and the CLI response.
+    if not isinstance(thread, dict) or thread.get("threadId") != tid or thread.get("latestRunId", rid) != rid:
         return "unknown"
-    if (thread.get("pendingRequestCount") or thread.get("waitingForInput")
-            or thread.get("blockedOnThreadWait")):
+    if thread.get("pendingRequestCount") or thread.get("waitingForInput"):
         return "waiting"
-    if thread.get("status") == "running" and thread.get("activeRunId") == rid:
+    if thread.get("blockedOnThreadWait"):
         return "running"
-    # Waiting on a background task is work in progress, not a request for you.
-    if thread.get("status") == "waiting" and thread.get("pendingBackgroundTasks"):
-        return "running"
-    return None
+    status = thread.get("status")
+    if status == "running":
+        # list exposes latestRunId, show additionally supplies activeRunId.
+        active = thread.get("activeRunId", thread.get("latestRunId"))
+        return "running" if active == rid else "unknown"
+    if status == "waiting":
+        return "running" if thread.get("pendingBackgroundTasks") else "waiting"
+    return None if status == "completed" else "unknown"
 
 
-def check_runs(candidates, previous, start, timeout):
-    # Both queues share the refresh start time. Within each, check the oldest
-    # attempt first, including failures, and drop runs no longer in the queue.
-    checks = {key: previous.get(key, (float("-inf"), "unknown")) for key in candidates}
-    for key in sorted(checks, key=lambda k: checks[k][0]):
-        if start - checks[key][0] < RECHECK_SECONDS:
-            break
-        remaining = start + CLI_BUDGET_SECONDS - time.monotonic()
-        if remaining < 0.2:
-            break
+def live_status(tid, rid, timeout):
+    return _thread_status(show_thread(tid, timeout), tid, rid)
+
+
+def check_runs(active, completed, start):
+    # Keep separate caches so a newly completed run is checked immediately.
+    keys = active + completed
+    unchecked = (float("-inf"), "unknown")
+    cached = {key: _checks.get(key, unchecked) for key in active}
+    cached.update({key: _wait_checks.get(key, unchecked) for key in completed})
+    remaining = start + CLI_BUDGET_SECONDS - time.monotonic()
+    if remaining >= 0.2 and any(start - checked >= RECHECK_SECONDS for checked, _ in cached.values()):
         try:
-            status = live_status(*key, timeout=min(timeout, remaining))
+            if len(keys) == 1:
+                timeout = min(1.5 if active else 1.0, remaining)
+                states = {keys[0]: live_status(*keys[0], timeout=timeout)}
+            else:
+                # One snapshot covers every candidate within the same budget.
+                threads = _thread_command(["list"], remaining)
+                by_run = {(t.get("threadId"), t.get("latestRunId")): t
+                          for t in threads if isinstance(t, dict)}
+                states = {key: _thread_status(by_run.get(key, {}), *key) for key in keys}
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             logging.warning("T3 run check failed (%s)", type(exc).__name__)
-            status = "unknown"
-        checks[key] = (time.monotonic(), status)
-    return checks
+            states = dict.fromkeys(keys, "unknown")
+        now = time.monotonic()
+        cached = {key: (now, state) for key, state in states.items()}
+    return ({key: cached[key] for key in active}, {key: cached[key] for key in completed})
 
 
 def _age(updated_at, wall):
@@ -228,6 +247,13 @@ def _age(updated_at, wall):
         return max(0.0, wall - datetime.fromisoformat(updated_at.replace("Z", "+00:00")).timestamp())
     except (ValueError, OverflowError, OSError):
         return None
+
+
+def _acknowledged(row, age, wall):
+    return age is not None and any(
+        seen is not None and seen <= age
+        for seen in (_age(stamp, wall) for stamp in row[7:9])
+    )
 
 
 def refresh_summary():
@@ -251,16 +277,14 @@ def refresh_summary():
         if status == "running" and completed is None:
             candidates.append(key)
         elif status == "completed":
-            checked, state = _checks.get(key, (0, None))
-            if state == "running" and start - checked < STALE_SECONDS:
-                _done_pending.add(key)
             # A completed run can still be waiting on a background task.
             age = _age(completed, wall)
-            if key in _live_completed or (age is not None and age <= DISCOVERY_SECONDS):
+            unseen = (age is not None and age <= DONE_WINDOW_SECONDS
+                      and key not in _done_pending and not _acknowledged(row, age, wall))
+            if key in _live_completed or unseen or (age is not None and age <= DISCOVERY_SECONDS):
                 completed_checks.append(key)
 
-    _checks = check_runs(candidates, _checks, start, timeout=1.5)
-    _wait_checks = check_runs(completed_checks, _wait_checks, start, timeout=1.0)
+    _checks, _wait_checks = check_runs(candidates, completed_checks, start)
     for key, (_, state) in _wait_checks.items():
         if state in ("running", "waiting"):
             _live_completed.add(key)
@@ -276,17 +300,16 @@ def refresh_summary():
     for row in rows:
         tid, rid, status, completed, pending, blocked = row[:6]
         updated_at = row[6] if len(row) > 6 else None
-        visited_at = row[7] if len(row) > 7 else None
-        settled_at = row[8] if len(row) > 8 else None
         key = (tid, rid)
         checks = _wait_checks if status == "completed" else _checks
-        checked, state = checks.get(key, (0, None))
+        checked, state = checks.get(key, (0, "unknown"))
         if now - checked >= STALE_SECONDS:
-            state = None
-        if pending or blocked or status == "waiting" or state == "waiting":
+            state = "unknown"
+        if pending or status == "waiting" or state == "waiting":
             waiting_ids.append(tid)
             oldest = max(oldest, _age(updated_at, wall) or 0)
-        elif state == "running":
+        elif blocked or state == "running":
+            # Waiting for another thread to finish requires no user input.
             running += 1
         elif key in _live_completed:
             # A stale or failed check is not evidence of completion.
@@ -294,18 +317,11 @@ def refresh_summary():
         elif status == "completed" and rid:
             # Done stays until the chat is visited or settled after it finished.
             comp_ts = _age(completed, wall)
-            vis_ts = _age(visited_at, wall)
-            set_ts = _age(settled_at, wall)
-            visited = (vis_ts is not None and comp_ts is not None and vis_ts <= comp_ts) or \
-                      (set_ts is not None and comp_ts is not None and set_ts <= comp_ts)
-            checked_w, state_w = _wait_checks.get(key, (0, "unknown"))
-            if now - checked_w >= STALE_SECONDS:
-                state_w = "unknown"
-            confirmed = state_w is None
-            if visited:
+            if _acknowledged(row, comp_ts, wall):
                 _done_pending.discard(key)
             else:
-                if key in previous_live or (confirmed and comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS):
+                if state is None and (key in previous_live or
+                                      (comp_ts is not None and comp_ts <= DONE_WINDOW_SECONDS)):
                     _done_pending.add(key)
                 if key in _done_pending:
                     done[key] = True
@@ -320,6 +336,7 @@ def refresh_summary():
 
     _done_until = done
     counts = (running, len(waiting_ids), len(failed_ids), len(done_ids), len(rows))
+    # QUERY follows T3's newest-first order within each glow priority.
     thread = (waiting_ids or failed_ids or done_ids or [""])[0]
     signature = (*counts, int(oldest), thread)
     environment = environment_id()

@@ -26,7 +26,6 @@
     position: absolute; background: #000; border-radius: 999px; opacity: 0;
     transform: translateY(-14px);
     transition: transform .32s cubic-bezier(.2,.9,.25,1), opacity .24s cubic-bezier(.4,0,1,1);
-    will-change: transform, opacity;
   }
   #plate.on { opacity: 1; transform: translateY(0); }
   #plate.retract { transition: transform .24s cubic-bezier(.4,0,1,1), opacity .18s linear; transform: translateY(-14px); opacity: 0; }
@@ -34,33 +33,40 @@
   .rim {
     position: absolute; border-radius: 999px; border: 1.5px solid transparent;
     opacity: 0; pointer-events: none; box-sizing: border-box;
-    transition: opacity .3s ease-in-out; will-change: opacity;
+    transition: opacity .3s ease-in-out;
   }
   #rim2 { display: none; }
 
   #sweep {
     position: absolute; border-radius: 999px; opacity: 0; pointer-events: none;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.95), transparent);
-    will-change: transform, opacity;
   }
 
   #marks {
     position: absolute; display: flex; align-items: center; gap: 10px; height: 12px;
     transform: translate(-50%, -50%); opacity: 0; transition: opacity .2s linear;
-    will-change: opacity;
   }
   #marks.on { opacity: 1; }
   .g { display: flex; align-items: center; gap: 3px; height: 12px; }
   .g svg { width: 8px; height: 8px; display: block; overflow: visible; }
   .g .n { font-size: 11px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.01em; }
   .g .n:empty { display: none; }
-  #arc { transform-origin: 4px 4px; animation: spin 1.2s linear infinite; }
+  /* Turn the whole icon, including in lamp layout, at ten steps per second. */
+  #arc { transform-origin: center; animation: spin 1.2s steps(12) infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   @keyframes rimPulse { 0% { opacity: .4; } 12% { opacity: 1; } 24% { opacity: .6; } 36% { opacity: 1; } 48% { opacity: .6; } 100% { opacity: .6; } }
   @keyframes rimSlow { 0% { opacity: .6; } 4% { opacity: 1; } 8% { opacity: .6; } 100% { opacity: .6; } }
-  .rim.pulse { animation: rimPulse var(--beat) infinite; }
-  .rim.slow { animation: rimSlow calc(var(--beat) * 4) infinite; }
+  /* Cap both phases even if the timer that advances them is delayed. */
+  .rim.pulse { animation: rimPulse var(--beat) 13; }
+  .rim.slow { animation: rimSlow calc(var(--beat) * 4) 29; }
+  /* One-shot effects end at the layer's resting opacity, even when motion is disabled. */
+  @keyframes rimFlash { 0% { opacity: 0; } 60% { opacity: 1; } 100% { opacity: .5; } }
+  @keyframes rimSettle { 0% { opacity: 0; } 3.6% { opacity: 1; } 100% { opacity: .6; } }
+  .rim.flash { animation: rimFlash .5s ease-in-out; }
+  .rim.settle { animation: rimSettle 1.66s ease-out; }
+  .low-power #arc { animation: none; }
+  .suspended #arc, .suspended .rim { animation-play-state: paused; }
 
   @media (prefers-reduced-motion: reduce) {
     #plate, #plate.on, #plate.retract, #marks, .rim, .g .n { transition-duration: .2s !important; }
@@ -122,18 +128,17 @@
       waiting: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#A4B3FF"/></svg>',
       failed: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#FF6467" stroke-width="1.9" stroke-linecap="round"/></svg>',
       done: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.2 4.2L3.3 6.3L6.8 1.9" stroke="#00D492" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      running: '<svg viewBox="0 0 8 8" aria-hidden="true"><path id="arc" d="M4 0.8A3.2 3.2 0 1 1 0.8 4" stroke="#2B7FFF" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
+      running: '<svg id="arc" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 0.8A3.2 3.2 0 1 1 0.8 4" stroke="#2B7FFF" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
       lost: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.3" fill="none" stroke="#A1A1A1" stroke-width="1.4" stroke-dasharray="2 1.6"/></svg>'
     };
     var COLOR = { waiting: "#A4B3FF", failed: "#FF6467", done: "#00D492", running: "#2B7FFF", lost: "#A1A1A1" };
 
-    var lastChange = 0, lastState = null;
+    var lastChange = 0, renderTimer = null;
     var hostVersion = 0;
-    var waitingSince = 0, failedSince = 0, doneUntil = 0;
+    var waitingSince = 0, oldestSince = 0, failedSince = 0, failedTarget = null;
     var lost = false, lostTimer = null;
-    var rimColor = null, rimMode = "", rimTimer = null, sweepTimer = null;
-    var arcDeg = 0, arcTimer = null;
-    var srLast = 0, srPrev = null;
+    var rimColor = null, rimMode = "", sweepTimer = null;
+    var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
     var demo = false;
 
     function num(v) { return Math.max(0, Math.floor(Number(v)) || 0); }
@@ -144,8 +149,9 @@
       var isl = layout.island, sw = layout.screen.w, sh = layout.screen.h;
       var wasEdge = edgeForm;
       edgeForm = cfg.layout === "ipad" || cfg.layout === "ipad-narrow" || (cfg.layout === "auto" && sw > 700);
-      if (edgeForm !== wasEdge) rimMode = null; // Refresh the inset or outer glow.
+      if (edgeForm !== wasEdge) rimMode = null; // Only the island has an outer glow.
       document.body.className = cfg.layout === "lamp" ? "lamp" : (edgeForm ? "edge" : "");
+      document.body.classList.toggle("low-power", layout.lowPower);
       if (cfg.layout === "lamp") {
         marks.style.left = "50%";
         marks.style.top = "50%";
@@ -224,32 +230,23 @@
     function setRim(color, mode) {
       if (color === rimColor && mode === rimMode) return;
       rimColor = color; rimMode = mode || "";
-      clearTimeout(rimTimer); rimTimer = null;
       var cur = rimActive, next = cur === rimA ? rimB : rimA;
+      // Retire the old layer immediately. A settling green rim must never
+      // continue fading over the next chat's colour.
+      if (cur) {
+        cur.style.display = "none";
+        cur.className = "rim";
+        cur.style.opacity = "0";
+      }
+      rimActive = color ? next : null;
       if (color) {
-        next.className = "rim";
-        next.style.transition = "opacity .3s ease-in-out";
+        next.className = "rim " + mode;
+        next.style.display = "block";
         next.style.borderColor = color;
-        next.style.boxShadow = edgeForm ? ("inset 0 0 24px 0 " + color + "bf") : ("0 0 12px 0 " + color + "bf");
-        next.style.opacity = "0";
-        void next.offsetWidth;
-        if (mode === "pulse") next.className = "rim pulse";
-        else if (mode === "slow") next.className = "rim slow";
-        else if (mode === "steady") next.style.opacity = ".6";
-        else if (mode === "half") next.style.opacity = ".5";
-        else if (mode === "flash") { next.style.opacity = "1"; rimTimer = setTimeout(function () { next.style.opacity = ".5"; }, 300); }
-        else if (mode === "bloom") {
-          next.style.transition = "opacity .06s linear"; next.style.opacity = "1";
-          rimTimer = setTimeout(function () { next.style.transition = "opacity 1.6s ease-out"; next.style.opacity = "0"; }, 60);
-        } else if (mode === "settle") {
-          next.style.transition = "opacity .06s linear"; next.style.opacity = "1";
-          rimTimer = setTimeout(function () { next.style.transition = "opacity 1.6s ease-out"; next.style.opacity = ".6"; }, 60);
-        } else next.style.opacity = "1";
-        if (cur) { cur.className = "rim"; cur.style.opacity = "0"; }
-        rimActive = next;
-      } else {
-        if (cur) { cur.className = "rim"; cur.style.opacity = "0"; }
-        rimActive = null;
+        // Keep the blur small and static. Never blur the full-screen edge.
+        next.style.boxShadow = edgeForm ? "none" : "0 0 6px " + color + "bf";
+        next.style.opacity = mode === "double" ? "1" :
+          (mode === "flash" || mode === "half" ? ".5" : ".6");
       }
       rim2.style.display = (mode === "double") ? "block" : "none";
       if (mode === "double") { rim2.style.borderColor = color; rim2.style.opacity = ".9"; }
@@ -277,21 +274,39 @@
       if (marks.dataset.html !== html) { marks.innerHTML = html; marks.dataset.html = html; sizePlate(); }
     }
 
-    function quietNow() {
+    function quietNow(now) {
       if (!cfg.quietHours) return false;
       var m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(cfg.quietHours);
       if (!m) return false;
-      var now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+      var date = new Date(now), mins = date.getHours() * 60 + date.getMinutes();
       var a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
-      return a <= b ? (mins >= a && mins < b) : (mins >= a || mins < b);
+      if (a === b || a >= 1440 || b >= 1440 || +m[2] >= 60 || +m[4] >= 60) return false;
+      var quiet = a < b ? (mins >= a && mins < b) : (mins >= a || mins < b);
+      var boundary = quiet ? b : a;
+      if (boundary <= mins) date.setDate(date.getDate() + 1);
+      date.setHours(Math.floor(boundary / 60), boundary % 60, 0, 0);
+      // During a repeated hour setHours can select the earlier occurrence.
+      if (date.getTime() > now) renderAt(date.getTime());
+      else renderAt(now + (boundary - mins) * 60000 - now % 60000);
+      return quiet;
+    }
+
+    // One wake-up for the earliest visible change, none for a steady display.
+    var nextRender = 0;
+    function renderAt(time) {
+      if (demo || suspended || document.hidden || (nextRender && time >= nextRender)) return;
+      clearTimeout(renderTimer);
+      nextRender = time;
+      renderTimer = setTimeout(render, Math.max(0, time - Date.now()));
     }
 
     function render() {
+      clearTimeout(renderTimer);
+      nextRender = 0;
       var now = Date.now();
       var waiting = num(state.waiting), failed = num(state.failed), done = num(state.done), running = num(state.running);
-      var quiet = quietNow();
       var preset = cfg.preset || "standard";
-      if (preset === "quiet" || quiet) { done = 0; running = 0; }
+      if (preset === "quiet" || (!lost && (done || running) && quietNow(now))) { done = 0; running = 0; }
 
       var items = [];
       if (lost) {
@@ -309,19 +324,22 @@
       if (any) { plate.className = "on"; marks.className = "on"; }
       else { plate.className = "retract"; marks.className = ""; }
 
-      // rim: only needs input, failed and done light it
-      if (lost || !any) {
+      // The highest-priority mark owns the rim, even after a failure goes dark.
+      if (lost || !any || cfg.layout === "lamp") {
         setRim(null, "");
       } else if (waiting) {
-        var age = waitingSince ? (now - waitingSince) / 1000 : 0;
-        var mode = "pulse";
-        if (age > 300) mode = "steady";
-        else if (age > 30) mode = "slow";
-        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) mode = "double";
+        var mode = "steady";
+        if (reducedMotion && reducedMotion.matches) mode = "double";
+        else if (!layout.lowPower && now < waitingSince + 300000) {
+          mode = now < waitingSince + 30000 ? "pulse" : "slow";
+          renderAt(waitingSince + (mode === "pulse" ? 30000 : 300000));
+        }
         setRim(COLOR.waiting, mode);
       } else if (failed) {
-        var fage = failedSince ? (now - failedSince) / 1000 : 0;
-        setRim(fage > 60 ? null : COLOR.failed, fage > 60 ? "" : (fage < 0.5 ? "flash" : "half"));
+        if (now < failedSince + 60000) {
+          setRim(COLOR.failed, now < failedSince + 500 ? "flash" : "half");
+          renderAt(failedSince + 60000);
+        } else setRim(null, "");
       } else if (done) {
         setRim(COLOR.done, "settle");
       } else if (running && preset === "ambient") {
@@ -329,8 +347,6 @@
       } else {
         setRim(null, "");
       }
-
-      lastState = { running: running, waiting: waiting, failed: failed, done: done };
 
       // screen reader sentence
       var parts = [];
@@ -342,7 +358,7 @@
         if (running) parts.push(running + " running");
       }
       var sentence = parts.join(", ") || "all quiet";
-      sr.textContent = sentence;
+      if (sr.textContent !== sentence) sr.textContent = sentence;
 
       // Deep link for a tap on the island: the chat that makes it glow, else the app.
       var link = "t3code://";
@@ -350,34 +366,43 @@
         link = "t3code://threads/" + encodeURIComponent(state.environment) + "/" + encodeURIComponent(state.thread);
       }
       // The host reads this as a readiness signal, delivery receipt and tap target.
-      document.title = "T3:" + hostVersion + ":" + (any ? link : "");
+      var title = "T3:" + hostVersion + ":" + (any ? link : "");
+      if (document.title !== title) document.title = title;
     }
 
     // ---- polling ----
-    var PERIOD = 1000, MIN_GAP = 100, RETRY = 500, HEDGE = 1500, DEADLINE = 5000;
-    var HELD_HEDGE = 6000, HELD_DEADLINE = 25000;
+    var MIN_GAP = 100, RETRY = 500, HEDGE = 1500, DEADLINE = 5000;
+    var HELD_HEDGE = 6000, HOLD_MS = 20000, HELD_DEADLINE = 25000;
     var preferred = 0, round = null, nextTimer = null, deadline = DEADLINE, lastRev = 0;
-    var held = true;
+    var held = true, confirmedHold = false, retryDelay = RETRY, lastReply = 0;
 
     function pollInterval() {
       var now = Date.now();
-      if (layout.lowPower) return 15000;
+      if (layout.lowPower || !(state.running || state.waiting || state.failed || state.done)) return 15000;
       if (lastChange && now - lastChange < 60000) return 1000;
       if (state.running || state.waiting) return 3000;
       return 10000;
     }
 
-    function startRound() {
+    function startRound(refresh) {
       endRound();
+      if (document.hidden || suspended) return;
       if (lostTimer === null) armLostTimer();
-      var r = round = { start: Date.now(), tried: [], pending: [], timers: [] };
+      var r = round = { start: Date.now(), refresh: !!refresh, tried: [], pending: [], timers: [] };
       var h = held ? HELD_HEDGE : HEDGE, d = held ? HELD_DEADLINE : DEADLINE;
+      // A healthy long poll normally stays silent for 20 s. Avoid racing it
+      // over a second network on every round once we've observed a full hold.
+      if (held && confirmedHold && !refresh) h = HOLD_MS + 1000;
       ask(r, preferred);
-      r.timers.push(setTimeout(function () { askOther(r); }, h));
+      if (bases.length > 1 && h < deadline) r.timers.push(setTimeout(function () { askOther(r); }, h));
       r.timers.push(setTimeout(function () {
+        confirmedHold = false;
         deadline = d * 2;
-        endRound();
-        startRound();
+        // A polling endpoint may have regained long-poll support. Fetch a
+        // snapshot before trying a full hold instead of timing out repeatedly.
+        var refreshAfterTimeout = !held;
+        held = true;
+        startRound(refreshAfterTimeout);
       }, deadline));
     }
 
@@ -401,14 +426,20 @@
       if (r !== round || r.tried.indexOf(base) >= 0) return;
       r.tried.push(base);
       var s = document.createElement("script");
-      s.request = { round: r, base: base };
+      var snapshot = r.refresh || (confirmedHold && base !== preferred);
+      s.request = { round: r, base: base, snapshot: snapshot };
       s.onload = s.onerror = function () {
         drop(r, s);
         if (r !== round) return;
         askOther(r);
-        if (!r.pending.length) { endRound(); nextTimer = setTimeout(startRound, RETRY); }
+        if (!r.pending.length) {
+          endRound();
+          confirmedHold = false;
+          nextTimer = setTimeout(startRound, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 10000);
+        }
       };
-      s.src = bases[base] + "/t3status.js?since=" + lastRev + "&t=" + Date.now();
+      s.src = bases[base] + "/t3status.js?" + (snapshot ? "" : "since=" + lastRev + "&") + "t=" + Date.now();
       r.pending.push(s);
       document.head.appendChild(s);
     }
@@ -421,7 +452,9 @@
       clearTimeout(lostTimer);
       // The server holds a quiet request for 20 s, so allow more than that
       // before treating silence as a lost connection.
-      lostTimer = setTimeout(function () { lost = true; render(); }, 30000);
+      lostTimer = setTimeout(function () {
+        if (!lost) { lost = true; render(); }
+      }, 30000);
     }
 
     function validStatus(d) {
@@ -433,18 +466,53 @@
       });
     }
 
+    function sameTarget(a, b) {
+      return a.thread === b.thread && a.environment === b.environment;
+    }
+
     function applyState(d) {
       var now = Date.now();
+      lastReply = now;
       armLostTimer();
+      var prev = state, wasLost = lost;
       lost = d.updated === 0;
-      var prev = state;
       state = d;
-      if (state.rev !== lastRev) { lastRev = state.rev; lastChange = now; }
-      waitingSince = state.waiting ? now - state.oldestWaiting * 1000 : 0;
-      if (state.failed && !prev.failed) failedSince = now;
-      if (!state.failed) failedSince = 0;
-      if (state.done && !prev.done) doneUntil = now + (cfg.doneSeconds || 15) * 1000;
-      render();
+      lastRev = d.rev;
+      // The server can advance rev every second for oldestWaiting alone.
+      // Keep the local clock through rounding jitter and unknown (zero) ages.
+      var targetChanged = !sameTarget(prev, d);
+      var changed = wasLost !== lost || prev.waiting !== d.waiting || prev.failed !== d.failed ||
+        prev.done !== d.done || prev.running !== d.running || targetChanged;
+      var since = now - d.oldestWaiting * 1000;
+      var resetWait = d.waiting && (!prev.waiting || targetChanged ||
+        (d.oldestWaiting || prev.oldestWaiting) && Math.abs(since - oldestSince) > 1500);
+      // A new request can arrive while the oldest wait is already steady.
+      // Keep its local beat independent of updates to the oldest age.
+      if (!d.waiting) waitingSince = oldestSince = 0;
+      else {
+        if (resetWait) oldestSince = since;
+        if (prev.waiting && d.waiting > prev.waiting) waitingSince = now;
+        else if (resetWait || d.waiting < prev.waiting) waitingSince = oldestSince;
+        if (targetChanged || d.waiting > prev.waiting) rimMode = null;
+      }
+
+      // The server identifies only the highest-priority chat. Remember the
+      // last visible failure across a wait, so it cannot borrow the wait's ID.
+      if (!d.failed) {
+        failedTarget = null;
+        failedSince = 0;
+      } else if (!d.waiting) {
+        if (!failedTarget || !sameTarget(failedTarget, d) || d.failed > failedTarget.failed) {
+          failedSince = now;
+          rimMode = null;
+        }
+        failedTarget = d;
+      }
+      // Done persists until cleared by the server. Replay the settle effect
+      // for a different completion even if the colour and mode are unchanged.
+      if (!d.waiting && !d.failed && d.done && (targetChanged || d.done > prev.done)) rimMode = null;
+      if (changed) lastChange = now;
+      if (changed || resetWait) render();
     }
 
     window.t3status = function (d) {
@@ -452,31 +520,57 @@
       var s = document.currentScript;
       var req = s && s.request;
       if (!req || req.round !== round || !validStatus(d)) return;
+      retryDelay = RETRY;
+      if (preferred !== req.base) confirmedHold = false;
       preferred = req.base;
-      deadline = held ? HELD_DEADLINE : DEADLINE;
       var elapsed = Date.now() - req.round.start;
       var sameRev = d.rev === lastRev;
-      if (elapsed < 300 && sameRev) held = false; else if (elapsed >= 300) held = true;
+      if (!req.snapshot) {
+        if (elapsed < 300 && sameRev) held = confirmedHold = false;
+        else if (elapsed >= 300) held = true;
+        if (sameRev && elapsed >= HOLD_MS - 1000) confirmedHold = true;
+      }
+      deadline = held ? HELD_DEADLINE : DEADLINE;
       drop(req.round, s);
       endRound();
       applyState(d);
-      var wait = held ? MIN_GAP : Math.max(MIN_GAP, req.round.start + pollInterval() - Date.now());
+      // Even a slow non-holding server can exceed 300 ms. Rate-limit
+      // unchanged replies by round start; a full hold already covers the gap.
+      var wait = held && (!sameRev || req.snapshot) ? MIN_GAP :
+        Math.max(MIN_GAP, req.round.start + pollInterval() - Date.now());
       nextTimer = setTimeout(startRound, wait);
     };
 
+    var suspended = false;
+    function suspend() {
+      suspended = true;
+      document.documentElement.classList.add("suspended");
+      endRound();
+      clearTimeout(lostTimer); lostTimer = null;
+      clearTimeout(renderTimer);
+    }
     function wake() {
+      if (document.hidden) return;
+      var resume = suspended;
+      if (resume) {
+        suspended = false;
+        document.documentElement.classList.remove("suspended");
+        if (lastReply && Date.now() - lastReply >= 30000) lost = true;
+        render();
+      }
       if (demo) return;
       window.scrollTo(0, 0);
-      if (document.hidden) return;
-      if (!round || Date.now() - round.start > (held ? HELD_DEADLINE : pollInterval())) startRound();
+      if (!round || Date.now() - round.start > (held ? HELD_DEADLINE : pollInterval())) startRound(resume);
     }
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) wake(); });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) suspend(); else wake(); });
+    window.addEventListener("pagehide", suspend);
     ["pageshow", "focus", "online"].forEach(function (e) { window.addEventListener(e, wake); });
     window.addEventListener("scroll", function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
 
-    // The arc spins with a CSS animation (compositor-driven, vsync smooth).
-    // Re-render once a second so the attention fade (pulse -> slow -> steady) advances.
-    setInterval(function () { if (!demo) render(); }, 1000);
+    if (reducedMotion) {
+      if (reducedMotion.addEventListener) reducedMotion.addEventListener("change", render);
+      else if (reducedMotion.addListener) reducedMotion.addListener(render);
+    }
 
     // ---- host API ----
     window.t3Layout = function (l, version) {
@@ -514,10 +608,9 @@
       if (st.waiting) waitingSince = Date.now();
       if (st.failed) failedSince = Date.now();
       if (q.get("lost") === "1") lost = true;
-      applyLayout();
-      render();
     })();
 
+    if (document.hidden) suspend();
     applyLayout();
     render();
     if (!demo) {
