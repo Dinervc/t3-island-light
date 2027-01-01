@@ -117,6 +117,26 @@ class StatusServerTests(unittest.TestCase):
             status = json.loads(server.refresh_summary())
             self.assertEqual((status["blocked"], status["waiting"], status["thread"]), (0, 1, "work"))
 
+    def test_all_projects_query_includes_other_workspaces(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE projection_projects(project_id, workspace_root, deleted_at, archived_at);
+            CREATE TABLE orchestration_v2_projection_threads(
+                thread_id, project_id, updated_at, payload_json, deleted_at, archived_at);
+            CREATE TABLE orchestration_v2_projection_runs(thread_id, run_id, ordinal, status, completed_at);
+            CREATE TABLE orchestration_v2_projection_runtime_requests(thread_id, status);
+            CREATE TABLE orchestration_v2_projection_turn_items(thread_id, run_id, status, type, payload_json);
+            INSERT INTO projection_projects VALUES (1, 'one', NULL, NULL);
+            INSERT INTO projection_projects VALUES (2, 'two', NULL, NULL);
+        """)
+        for tid, pid in [("a", 1), ("b", 2)]:
+            db.execute("INSERT INTO orchestration_v2_projection_threads VALUES (?,?,?,?,NULL,NULL)",
+                       (tid, pid, "2025-01-01T00:00:00Z", "{}"))
+            db.execute("INSERT INTO orchestration_v2_projection_runs VALUES (?,?,1,'running',NULL)", (tid, tid))
+        self.assertEqual([r[0] for r in db.execute(server.QUERY, ("one",))], ["a"])
+        self.assertEqual(sorted(r[0] for r in db.execute(server.QUERY_ALL)), ["a", "b"])
+
     def test_unseen_done_between_discovery_and_done_windows(self):
         stamp = "2025-01-01T00:00:00Z"
         rows = [("unseen", "r", "completed", stamp, False, False),

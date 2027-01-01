@@ -21,6 +21,7 @@ HOME = Path.home() / ".t3"
 T3 = HOME / "bin/t3"
 INDEX = HOME / "userdata/statev2.sqlite"
 PROJECT = Path(__file__).resolve().parent.parent
+ALL_PROJECTS = False
 POLL_SECONDS = 0.5
 CLI_BUDGET_SECONDS = 2.0
 RECHECK_SECONDS = 3.0
@@ -65,6 +66,7 @@ WHERE p.workspace_root=? AND p.deleted_at IS NULL AND p.archived_at IS NULL
   AND json_extract(t.payload_json,'$.handoff.state') IS NOT 'departed'
 ORDER BY t.updated_at DESC, t.thread_id DESC
 """
+QUERY_ALL = QUERY.replace("WHERE p.workspace_root=? AND ", "WHERE ")
 
 _db = None
 _db_version = None
@@ -81,7 +83,10 @@ def read_index():
         version = _db.execute("PRAGMA data_version").fetchone()[0]
         if version == _db_version and _last_rows is not None:
             return _last_rows
-        rows = _db.execute(QUERY, (str(PROJECT),)).fetchall()
+        if ALL_PROJECTS:
+            rows = _db.execute(QUERY_ALL).fetchall()
+        else:
+            rows = _db.execute(QUERY, (str(PROJECT),)).fetchall()
         _db_version = version
         _last_rows = rows
         return rows
@@ -151,7 +156,7 @@ _cond = threading.Condition()
 
 
 def _project_state():
-    project = hashlib.sha256(os.fsencode(PROJECT)).hexdigest()
+    project = hashlib.sha256(b"all-projects" if ALL_PROJECTS else os.fsencode(PROJECT)).hexdigest()
     return DONE_STATE.with_name(f"{DONE_STATE.stem}-{project}{DONE_STATE.suffix}")
 
 
@@ -257,6 +262,19 @@ def check_runs(active, completed, start):
             if len(keys) == 1:
                 timeout = min(1.5 if active else 1.0, remaining)
                 states = {keys[0]: live_status(*keys[0], timeout=timeout)}
+            elif ALL_PROJECTS:
+                # `thread list` only covers one project; check each candidate
+                # directly so chats in other projects are counted too.
+                states = {}
+                for key in keys:
+                    remaining = start + CLI_BUDGET_SECONDS - time.monotonic()
+                    if remaining < 0.2:
+                        states[key] = "unknown"
+                        continue
+                    try:
+                        states[key] = live_status(*key, timeout=min(1.5 if key in active else 1.0, remaining))
+                    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, RuntimeError):
+                        states[key] = "unknown"
             else:
                 # One snapshot covers every candidate within the same budget.
                 threads = _thread_command(["list"], remaining)
@@ -508,11 +526,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global PROJECT, DONE_PULSE_SECONDS, FAILED_SECONDS, KEY
+    global PROJECT, ALL_PROJECTS, DONE_PULSE_SECONDS, FAILED_SECONDS, KEY
     ap = argparse.ArgumentParser(description="Read-only T3 Code status server for the phone status widget.")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--project", default=str(PROJECT), help="T3 Code project folder (default: parent of this script's folder)")
+    ap.add_argument("--all-projects", action="store_true", help="monitor every non-archived T3 Code project instead of one --project folder")
     ap.add_argument("--done-seconds", type=float, default=DONE_PULSE_SECONDS)
     ap.add_argument("--failed-minutes", type=float, default=FAILED_SECONDS / 60)
     ap.add_argument("--key", default="", help="optional access key required as ?key=")
@@ -520,6 +539,7 @@ def main():
                     help="refresh outdated iPhone displays (60-second startup window for legacy views)")
     args = ap.parse_args()
     PROJECT = Path(args.project).resolve()
+    ALL_PROJECTS = args.all_projects
     DONE_PULSE_SECONDS = args.done_seconds
     FAILED_SECONDS = args.failed_minutes * 60
     KEY = args.key
