@@ -1,51 +1,44 @@
-# T3 Island Light, an unofficial indicator for T3 Code
+# T3 Island Light — a compact status indicator for T3 Code
 
-T3 Island Light shows whether a coding chat needs you without opening T3 Code.
+T3 Island Light shows whether an AI coding chat needs you without opening T3
+Code. It draws shape-coded marks and a rim light around Dynamic Island on
+iPhone, or along the screen border on iPad, and disappears completely when idle.
 
-Look for a small mark above the Dynamic Island on iPhone.
+- **Indigo disc (`#A4B3FF`)** — a chat needs your input.
+- **Red cross (`#FF6467`)** — a run failed in the last 15 minutes. The rim
+  flashes once and goes dark after ~1 minute while the cross stays.
+- **Green check (`#00D492`)** — a run finished. Clears when you visit or settle
+  the chat, or when a newer run replaces it.
+- **Blue arc (`#2B7FFF`)** — a run is live (no rim by default).
+- **Gray dashed ring (`#A1A1A1`)** — connection lost (~30 s without a reply) or
+  stale server data.
 
-- An **indigo disc** means a chat is waiting for your answer or is blocked
-  waiting on another chat.
-- A **red cross** means a run failed in the last 15 minutes. The rim can
-  flash once, then goes dark after about a minute. The cross remains.
-- A **green check** means a run finished. Done remains until you visit or settle
-  the chat after completion, or a newer run replaces it.
-- A **blue arc** turns while a run is live.
-- A **gray dashed ring** means the server reported stale data or hasn’t
-  replied for about 30 seconds.
+Every state has its own shape (~5.6:1 minimum contrast on black), so it reads
+clearly without color. By design, there are no sounds, chat titles, progress
+bars, or usage statistics.
 
-Idle leaves the screen blank. The first connection can also look blank until
-a reply arrives or the timer runs out.
-
-Each state has its own shape. On iPad, the rim follows the screen border.
-
-The display works without the `hook` helper. Only taps require it. Tapping
-the island while a mark is visible tries to open T3 Code. Chat selection is
-best effort. Only one chat is linked, even if the CLI confirms several waits.
-The script skips taps when the island’s size suggests it is expanded.
-
-A small Python server reads the T3 Code database read-only. Your iPhone or
-iPad draws the result. The status response includes counts, timing data,
-a revision and internal IDs. The status response contains no chat titles
-or message content.
+A local Python server on macOS or Linux reads T3 Code's database read-only and
+serves counts, timing metadata, and thread/environment IDs—never chat titles or
+message content. Status display works without `hook`; with `hook` and a
+`t3code://` handler, tapping the compact island opens T3 Code or the
+newest-updated active chat.
 
 ## Before you try it
 
-- You need a separate iOS script host that can create system-level windows.
-  Capture detection is best effort. Status can appear in recordings and on
-  the lock screen.
-- The server covers one project and defaults to local access only. To use
-  a phone, set `--host` to an address on a trusted network. HTTP is unencrypted
-  and anyone who can reach the server can read status by default.
-- Set the script’s `servers` preference. An empty list makes it try
-  `http://your-mac.local:8787`.
+- **Separate script host required.** Targets iOS and iPadOS 27.0–27.2.1; tested
+  on iPhone 17 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5) (iPadOS 27.0).
+  Recording and video hiding are best effort, and status can appear on the Lock
+  Screen.
+- **Trusted network only.** Monitors one project at a time and defaults to
+  `127.0.0.1`. Pass `--host` for phone/tablet access and set `servers` (empty
+  defaults to `http://your-mac.local:8787`). HTTP is unencrypted and `--key` is
+  not sent by the widget.
+- **Try it in a browser first.** Open `indicator.html?demo=waiting:1,running:2`
+  to preview states without a server or phone.
 
-Preview the marks in a desktop browser by opening
-`indicator.html?demo=waiting:1,running:2`. Demo mode works without a server.
+See the [README](../README.md) for setup and [what to expect](what-to-expect.md)
+for every detail. Licensed under [MIT](../LICENSE) (retain the copyright and
+permission notices).
 
-See the [setup guide](../README.md) and [what to expect](what-to-expect.md).
-The [MIT License](../LICENSE) requires keeping the copyright and permission
-notices in all copies or substantial portions of the software.
-
-T3 Island Light is unaffiliated with T3 Code or Apple. iPhone, iPad and Dynamic
-Island are trademarks of Apple Inc.
+T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
+or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.

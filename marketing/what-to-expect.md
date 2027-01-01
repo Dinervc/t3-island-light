@@ -1,122 +1,101 @@
 # What to expect from T3 Island Light
 
-T3 Island Light shows whether an AI coding chat in T3 Code needs you, without opening
-the app. It is a status light. It does not manage chats, and you cannot answer
-from it.
+T3 Island Light is a compact status indicator for T3 Code. It shows whether a
+coding chat needs you without opening the app—nothing more. It does not manage
+chats or let you reply from the island.
 
-This unofficial indicator for T3 Code runs as a server on your computer and a
-script on your iPhone or iPad. It requires a separate script host.
+It runs in two parts: a small Python server on the computer running T3 Code,
+and a display script inside a separate iOS/iPadOS script host.
 
 ## What appears on screen
 
-Default behavior (standard preset):
+Default (`standard`) preset, ordered from most to least urgent:
 
-| State | What you see | When | What changes over time |
+| State | Visual | Meaning | Over time |
 | --- | --- | --- | --- |
-| **Needs input** | Indigo disc, indigo rim | A chat is waiting for an answer, or is blocked waiting on another chat | The rim pulses frequently for the first 30 seconds of the estimated wait, then about every ten seconds. It settles after roughly five minutes. Older waits can skip the early pulses |
-| **Failed** | Red cross, red rim | A run failed in the last 15 minutes | The rim can flash once, then goes dark after about a minute. The cross remains. Overlapping failures share a timer that starts when the widget first sees a failure |
-| **Done** | Green check, green rim | A run finished | The rim blooms, then settles to a steady glow. Done remains until you visit or settle the chat after completion, or a newer run replaces it. |
-| **Running** | Blue arc, no rim | A run is confirmed live | The arc turns continuously |
-| **Connection lost** | Gray dashed ring, no rim | No answer for about 30 seconds, or the server reports stale data | Replaces all other marks until the server answers with fresh data |
-| **Idle** | Nothing | There is nothing to report | Nothing |
-
-The `ambient` preset adds a faint, steady blue rim when running is the only state.
+| **Needs input** | Indigo disc (`#A4B3FF`), indigo rim | A chat is waiting for your answer | Pulses for ~30 s of wait age, slows for ~5 min, then holds steady |
+| **Failed** | Red cross (`#FF6467`), red rim | A run failed in the last 15 min | Rim flashes once and goes dark after ~1 min; cross stays until expiry |
+| **Done** | Green check (`#00D492`), green rim | A run finished | Rim blooms and stays lit until you visit or settle the chat, or a newer run replaces it |
+| **Running** | Blue arc (`#2B7FFF`), no rim | A run is live (including chats waiting on another chat) | Arc turns in steps (`ambient` adds a steady blue rim) |
+| **Connection lost** | Gray dashed ring (`#A1A1A1`), no rim | No valid reply for ~30 s, or server data is stale | Replaces all marks until fresh data arrives |
+| **Idle** | Nothing | Nothing to report | Screen stays blank |
 
 When several states apply:
 
-- Each mark counts chats. One chat shows the mark alone. Digits start at 2 and
-  stop at `9+`.
-- At most three marks appear, in the order needs input, failed, done, running.
-  If all four apply, running is dropped.
-- The rim shows only the most urgent state: needs input, then failed, then done.
+- One chat shows the mark alone; digits appear from `2` to `9+`.
+- At most three marks appear (needs input, failed, done, running); if all four
+  apply, running is dropped.
+- Only the highest-priority state lights the rim (needs input → failed → done).
 
-**On iPhone,** the marks sit just above the Dynamic Island and the rim follows
-its outline. The display works without the `hook` helper. Only taps require it.
-Tapping the island while a mark is visible tries to open T3 Code. Chat selection is
-best effort. Only one chat is linked, so a particular wait confirmed by the
-CLI may lead you to a different chat. If either ID is missing, the link opens
-the app. The host skips taps when the island’s size suggests it is
-expanded.
-
-**On an iPad with a screen wider than 700 pt,** the rim follows the screen border. Its contrast depends on
-the content behind it. The marks sit in a capsule at the top center.
+On **iPhone**, marks float above Dynamic Island and the rim hugs the pill. On
+**iPad** (screens wider than 700 pt), marks sit in a top-center capsule and the
+rim traces the screen border (contrast varies with underlying content). Display
+works without `hook`; with `hook` and a registered `t3code://` handler, tapping
+the compact island opens T3 Code or the newest-updated chat in the
+highest-priority glowing state.
 
 ## What it needs
 
-- **A computer that runs T3 Code**, with Python 3.7+ on a POSIX system.
-  No extra packages are required. Keep `status_server.py` running while you
-  use the indicator.
-- **An iPhone or iPad with a script host.** `ios-display.js` is not an app or a
-  web page. It needs a host that can create system-level windows and provides
-  the required helpers listed in the [README](../README.md#on-an-iphone).
-  The host is not part of this project.
-- **A network path between the two**, such as your home network or a VPN. You
-  set the server’s `--host` to a reachable address and enter its URL in
-  `servers`. If that list is empty, the script tries `http://your-mac.local:8787`.
+- **Computer:** macOS or Linux running T3 Code and Python 3.7+ (standard
+  library only), with `status_server.py` running.
+- **iPhone or iPad:** a separate script host targeting **iOS and iPadOS
+  27.0–27.2.1** that can create system-level UIKit windows and expose the
+  helpers listed in [README.md](../README.md#on-an-iphone). The host is not
+  included. Tested on iPhone 17 Pro Max (iOS 27.2) and iPad Pro 13-inch (M5)
+  (iPadOS 27.0).
+- **Network:** a trusted LAN or VPN path from device to computer. Bind the
+  server with `--host` and enter its URL in `servers` (an empty list falls back
+  to `http://your-mac.local:8787`).
 
-You can try it without an iPhone: open `indicator.html` in a browser on the
-computer that runs the server. Add `?demo=waiting:1,running:2` to preview states
-without a server.
+To try it without a phone or server, open `indicator.html` in a desktop browser
+with `?demo=waiting:1,running:2`.
 
 ## What it does not do
 
 - No sounds.
-- No chat titles on screen.
+- No chat titles or message content.
 - No progress bars.
 - No usage statistics.
-- No replying to, starting or stopping chats.
+- No replying, starting, or stopping chats.
 
-It opens the T3 Code database read-only and does not change your chats. The
-server writes one small file of its own, `t3status-done-<project hash>.json`, to remember
-which chats still have a Done mark.
+The server opens T3 Code's database read-only and never modifies chats. It
+writes one small JSON file (`~/.t3/t3status-done-<project hash>.json`) to
+remember pending Done marks across restarts.
 
-## What it shares
+## Privacy and networking
 
-The server returns counts, a revision, a timestamp, the estimated
-age of the oldest wait, and thread and environment IDs for a possible chat
-link. The status response contains no chat titles or message content.
+Each status response contains only counts, a revision, a timestamp, the oldest
+wait age, and thread/environment IDs for tap-to-open—no chat titles or message
+content.
 
-The server listens only on `127.0.0.1` by default. A phone or tablet needs
-a reachable bind address on a trusted network. HTTP is unencrypted, any web
-origin is allowed, and anyone who can reach the server can read activity and
-IDs by default. The supplied widget cannot connect if you enable `--key`.
+The server binds to `127.0.0.1` by default. Exposing it on a network via
+`--host` serves unencrypted HTTP with open CORS (`*`) and no auth by default,
+so run it only on a network you trust. Enabling `--key` prevents the supplied
+widget from connecting because it sends no key.
 
 ## Limits
 
-- **One project.** The server reports the chats of one T3 Code project. With the
-  wrong folder it still runs, but every count stays at zero.
-- **The first connection can look idle.** The widget starts its timer when
-  it sends the first request. After about 30 seconds without a valid reply
-  it shows a dashed ring. A stale reply triggers the ring immediately.
-- **Requests can stay open.** When `since` matches the current revision, the
-  server waits for a new revision for up to 20 seconds. Other requests
-  return immediately.
-- **Failures expire.** A failed run disappears after 15 minutes, whether or not
-  you saw it. `--failed-minutes` changes that.
-- **Done has a discovery window.** A completion the server did not see live is
-  picked up only if it finished within the last 24 hours. Once remembered, it
-  stays until you visit or settle the chat after completion, or a newer run
-  replaces it.
-- **Not every iPhone has its own layout.** The iPhone form is drawn around a
-  Dynamic Island in portrait. Without one, it falls back to the position where
-  the island would be.
-- **Status can appear on the lock screen and in recordings.** The script
-  checks once a second for capture or a visible video player and tries to
-  hide the indicator. Detection is best effort.
-- **It relies on iOS internals.** The script finds the island by looking at
-  system windows. An iOS update can break that.
-
-## Publishing the marketing page
-
-The `marketing/` folder uses images from `docs/states/` and links to `README.md`,
-`DESIGN.md` and `LICENSE` in its parent directory. If you publish the folder
-separately, include those files in the same relative locations or update the
-image paths and links.
+- **One project at a time.** Pointing at the wrong workspace folder leaves all
+  counts at zero.
+- **Blank startup window.** First launch looks idle until a reply arrives or
+  the ~30-second timeout shows the dashed ring. Stale replies (`updated: 0`)
+  show the ring immediately.
+- **20-second long polls.** Matching `since=<rev>` requests stay open up to
+  20 s waiting for a change.
+- **Expiration and discovery.** Failures expire after 15 minutes
+  (`--failed-minutes`). Unseen completions are discovered up to 24 hours back
+  and remain until visited, settled, or superseded.
+- **Non-island iPhones.** Falls back to a centered position near the top edge.
+- **Lock Screen and recordings.** Capture and video hiding check once a second
+  on a best-effort basis; status can still appear on the Lock Screen or in
+  recordings.
+- **iOS internals.** Dynamic Island measurement reads SpringBoard windows and
+  can break across OS updates.
 
 ## License
 
-[MIT](../LICENSE). Keep the copyright and permission notices in all copies
-or substantial portions of the software. It comes without any warranty.
+[MIT](../LICENSE). Keep the copyright and permission notices in all copies or
+substantial portions of the software. Provided without warranty.
 
-T3 Island Light is independent of T3 Code and Apple. iPhone, iPad and Dynamic Island
-are trademarks of Apple Inc.
+T3 Island Light is an independent, unofficial project unaffiliated with T3 Code
+or Apple. iPhone, iPad and Dynamic Island are trademarks of Apple Inc.
