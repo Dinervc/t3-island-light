@@ -135,11 +135,16 @@ final class Overlay: NSPanel {
             let rim = CAShapeLayer()
             let path = CGMutablePath()
             let double = reduced && kind == .input
-            let stroke: CGFloat = contrast ? 2.5 : 1.5
+            let stroke: CGFloat = (contrast ? 2.5 : 1.5) + placement.expansion
+            let clearance = placement.expansion * 2
             for offset in double ? [stroke / 2, stroke / 2 + 3.5] : [stroke / 2] {
                 let target = placement.island ?? badge.frame
-                let pill = target.insetBy(dx: -offset, dy: -offset)
-                let radius = min(pill.width, pill.height) / 2
+                let distance = offset + clearance
+                var pill = target.insetBy(dx: -distance, dy: -distance)
+                // Large HUDs can leave less clearance than the expanded stroke.
+                pill.size.height = min(pill.maxY, host.bounds.maxY - stroke / 2) - pill.minY
+                let base = placement.island == nil ? target.height / 2 : placement.radius
+                let radius = min(pill.height / 2, base + distance)
                 path.addRoundedRect(in: pill, cornerWidth: radius, cornerHeight: radius)
             }
             rim.frame = host.bounds
@@ -151,7 +156,7 @@ final class Overlay: NSPanel {
             rim.opacity = double || contrast ? 1 : kind == .failed ? 0.5 : 0.6
             if !contrast {
                 rim.shadowColor = rim.strokeColor
-                rim.shadowRadius = 3
+                rim.shadowRadius = 3 + 7 * placement.expansion
                 rim.shadowOpacity = 0.75
                 rim.shadowOffset = .zero
             }

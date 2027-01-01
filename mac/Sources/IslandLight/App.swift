@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var indicator = Indicator()
     private var shown: Presentation?
     private var placement: Placement?
-    private var measurement: Task<Void, Never>?
+    private let tracker = IslandTracker()
     private var deadline: Task<Void, Never>?
     private var paused = Set<String>()
 
@@ -101,15 +101,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hide() {
-        measurement?.cancel()
-        measurement = nil
+        tracker.stop()
+        placement = nil
         panel.orderOut(nil)
         panel.contentView = nil
         shown = nil
     }
 
     @objc private func displayChanged() {
-        placement = nil
         hide()
         render()
     }
@@ -129,14 +128,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 hide()
             } else if let placement {
                 panel.show(state, on: placement)
-            } else if measurement == nil {
-                measurement = Task { [weak self] in
+            } else {
+                tracker.start { [weak self] placement in
                     guard let self else { return }
-                    let result = await Placement.current()
-                    guard !Task.isCancelled else { return }
-                    self.measurement = nil
-                    self.placement = result
-                    if result != nil { self.refresh() }
+                    self.placement = placement
+                    self.refresh()
                 }
             }
             shown = state

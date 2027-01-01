@@ -189,35 +189,44 @@ the revision again, even when the counts match the last healthy snapshot.
 ## Run on macOS
 
 The [Swift package](mac/) runs on macOS 13 or later. To build it, use
-the macOS 15.2 SDK or later and Swift 5.9 or later.
+the macOS 14.2 SDK or later and Swift 5.9 or later.
 [Start the server](#run-the-server) once, or use your existing server. From
 the repository root in a separate Terminal window, run
 
 ```sh
-swift build --package-path mac
-swift run --package-path mac IslandLight
+swift build --package-path mac -c release
+swift run --package-path mac -c release IslandLight
 ```
 
-Stop with **Control-C**. The app runs without a Dock icon or menu. A transparent
+Stop the previous copy with **Control-C** before rebuilding or relaunching.
+The app runs without a Dock icon or menu. A transparent
 AppKit panel follows the built-in display across Spaces. The rim traces
 Dynamic Island. The marks sit to its left, clear of the status icons on the
 right. Clicks pass through to the underlying app or menu bar. Idle hides the
 panel entirely. In clamshell mode the app uses the primary display.
 
-On macOS 15.2 or later, if screen capture access is already granted, the app
-uses ScreenCaptureKit to measure the visible pill. The menu-bar safe area
-only locates the search region. The first visible state after launch or a
-display change samples a small strip at the top center once. Only the
-geometry is retained. No image is saved or sent. The app never requests
-permission. When access is unavailable or the pill is indistinguishable
-from the background, the rim follows the marks beside the search region.
-On screens without Dynamic Island, the marks appear at the top center.
+With existing screen capture access on macOS 14.2 or later, the app tracks
+the visible outline of Dynamic Island. The marks follow the left edge as
+the island moves with the pointer or expands for a system activity. Larger
+activities get a wider rim and a longer glow.
+
+While marks are visible, the app checks which window would receive a click
+near either side of the island every 200 ms. A change there or pointer motion
+over the island triggers a short burst of ScreenCaptureKit samples, at most
+one every 80 ms. Otherwise it checks the outline every 10 seconds when
+compact and every 1.5 seconds when expanded. Only the top-center region is
+sampled. The app excludes its own overlay, retains only geometry and never
+saves or sends images. Tracking stops when idle, locked or asleep.
+
+The app never requests capture permission. If measurement is unavailable
+or the outline blends into the background, the rim follows the marks beside
+the island. On other displays the marks appear at the top center.
 
 The default server is `http://127.0.0.1:8787`. To change it or the display
 settings, pass options after the executable name, for example
 
 ```sh
-swift run --package-path mac IslandLight --server http://localhost:8787 --preset ambient --quiet-hours 22:00-07:00
+swift run --package-path mac -c release IslandLight --server http://localhost:8787 --preset ambient --quiet-hours 22:00-07:00
 ```
 
 - `--preset standard` uses the [default marks and rim](#what-it-shows).

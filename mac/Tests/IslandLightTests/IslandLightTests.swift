@@ -121,13 +121,13 @@ final class IslandLightTests: XCTestCase {
         let sample = CGRect(x: 788, y: 0, width: 160, height: 44)
         let pixels = CGRect(x: 102, y: 17, width: 116, height: 62)
         let path = CGPath(roundedRect: pixels, cornerWidth: 31, cornerHeight: 31, transform: nil)
-        let bounds = try XCTUnwrap(IslandMeasurement.bounds(width: 320, height: 88) { x, y in
+        let shape = try XCTUnwrap(IslandMeasurement.trace(width: 320, height: 88, anchorY: 40) { x, y in
             path.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5))
         })
-        XCTAssertEqual(bounds, pixels)
+        XCTAssertEqual(shape.bounds, pixels)
         let screen = CGRect(x: 0, y: 0, width: 1736, height: 1133)
         let placement = Placement(screen: screen, sample: sample,
-                                  measured: bounds.applying(CGAffineTransform(scaleX: 0.5, y: 0.5)))
+                                  geometry: shape.scaled(by: 0.5), inset: 40)
         let island = try XCTUnwrap(placement.island)
         XCTAssertEqual(island.offsetBy(dx: placement.frame.minX, dy: placement.frame.minY),
                        CGRect(x: 839, y: 1093.5, width: 58, height: 31))
@@ -136,10 +136,61 @@ final class IslandLightTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(placement.badgeAnchor.x, 140)
     }
 
+    func testActivityOutlineSkipsContentAndFollowsCursor() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1736, height: 1133)
+        let sample = CGRect(x: 628, y: 0, width: 480, height: 160)
+        func track(_ rect: CGRect, radius: CGFloat) throws -> Placement {
+            let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            let geometry = try XCTUnwrap(IslandMeasurement.trace(width: 960, height: 320, anchorY: 40) { x, y in
+                // A privacy dot and a slider interrupt the center row and column.
+                if rect.width > 160 && (530..<540).contains(x) && (36..<49).contains(y) { return false }
+                if (340..<620).contains(x) && (85..<93).contains(y) { return false }
+                return shape.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5))
+            })
+            XCTAssertEqual(geometry.bounds, rect)
+            XCTAssertEqual(geometry.radius, radius, accuracy: 3)
+            return Placement(screen: screen, sample: sample, geometry: geometry.scaled(by: 0.5), inset: 40)
+        }
+        let compact = try track(CGRect(x: 422, y: 17, width: 116, height: 62), radius: 31)
+        let hover = try track(CGRect(x: 418, y: 11, width: 132, height: 72), radius: 36)
+        let mic = try track(CGRect(x: 344, y: 8, width: 294, height: 76), radius: 38)
+        let hud = try track(CGRect(x: 162, y: 3, width: 636, height: 172), radius: 86)
+        let card = try track(CGRect(x: 162, y: 3, width: 636, height: 260), radius: 52)
+        XCTAssertLessThan(compact.expansion, hover.expansion)
+        XCTAssertLessThan(hover.expansion, mic.expansion)
+        XCTAssertLessThan(mic.expansion, hud.expansion)
+        XCTAssertLessThan(card.radius, try XCTUnwrap(card.island).height / 2)
+        XCTAssertEqual(hover.frame.minX + (try XCTUnwrap(hover.island)).midX, 870)
+        XCTAssertLessThan(hud.frame.minX + hud.badgeAnchor.x, compact.frame.minX + compact.badgeAnchor.x)
+    }
+
+    func testGrayActivityBorderInNativePixelBuffer() throws {
+        let flags = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        let context = try XCTUnwrap(CGContext(data: nil, width: 480, height: 160, bitsPerComponent: 8,
+                                               bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: flags))
+        context.translateBy(x: 0, y: 160)
+        context.scaleBy(x: 1, y: -1)
+        context.setShouldAntialias(false)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 480, height: 160))
+        let outer = CGRect(x: 104, y: 8, width: 294, height: 76)
+        for inset in [CGFloat(0), 5] {
+            let radius = outer.height / 2 - inset
+            context.setFillColor(gray: inset == 0 ? 0.2 : 0, alpha: 1)
+            context.addPath(CGPath(roundedRect: outer.insetBy(dx: inset, dy: inset),
+                                   cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+        }
+        let image = try XCTUnwrap(context.makeImage())
+        let geometry = try XCTUnwrap(IslandMeasurement.measure(image, anchorY: 40))
+        XCTAssertEqual(geometry.bounds, outer)
+        XCTAssertEqual(geometry.radius, 38)
+    }
+
     func testMeasurementRejectsBlankOrRectangularAreas() {
-        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { _, _ in false })
-        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { _, _ in true })
-        XCTAssertNil(IslandMeasurement.bounds(width: 320, height: 88) { x, y in
+        XCTAssertNil(IslandMeasurement.trace(width: 320, height: 88, anchorY: 40) { _, _ in false })
+        XCTAssertNil(IslandMeasurement.trace(width: 320, height: 88, anchorY: 40) { _, _ in true })
+        XCTAssertNil(IslandMeasurement.trace(width: 320, height: 88, anchorY: 40) { x, y in
             (102..<218).contains(x) && (17..<79).contains(y)
         })
     }
@@ -148,14 +199,14 @@ final class IslandLightTests: XCTestCase {
         let screen = CGRect(x: -1600, y: -100, width: 1600, height: 1000)
         let sample = CGRect(x: -864, y: 200, width: 128, height: 36)
         let measured = CGRect(x: 16, y: 6, width: 96, height: 24)
-        let placement = Placement(screen: screen, sample: sample, measured: measured)
+        let placement = Placement(screen: screen, sample: sample, geometry: IslandGeometry(bounds: measured, radius: 12), inset: 32)
         let island = try XCTUnwrap(placement.island)
         XCTAssertEqual(placement.frame.minX + island.midX, -800)
         XCTAssertEqual(placement.frame.minY + island.maxY, 894)
-        let unavailable = Placement(screen: screen, sample: sample, measured: nil)
+        let unavailable = Placement(screen: screen, sample: sample, geometry: nil, inset: 32)
         XCTAssertNil(unavailable.island)
         XCTAssertLessThan(unavailable.frame.minX + unavailable.badgeAnchor.x, sample.minX)
-        let fallback = Placement(screen: screen, sample: nil, measured: nil)
+        let fallback = Placement(screen: screen, sample: nil, geometry: nil, inset: 32)
         XCTAssertNil(fallback.island)
         XCTAssertEqual(fallback.frame.midX, -800)
         XCTAssertEqual(fallback.frame.maxY, 900)
