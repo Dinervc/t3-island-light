@@ -35,7 +35,7 @@ grayscale. The default `standard` preset ranks states from most to least urgent:
 | **Failed** | <img src="docs/states/failed.png" width="220" alt="Red cross with a red rim"> | Red cross (`#FF6467`) | Red; flashes once, then goes dark after ~1 min while the cross stays | A run failed in the last 15 minutes |
 | **Done** | <img src="docs/states/done.png" width="220" alt="Green check with a green rim"> | Green check (`#00D492`) | Green; blooms, then stays lit | A run finished and the chat has not been visited or settled since |
 | **Running** | <img src="docs/states/running.png" width="220" alt="Blue arc"> | Blue arc (`#2B7FFF`), turning | None (`ambient` adds a steady blue rim) | A run is live (including chats waiting on another chat) |
-| **Connection lost** | <img src="docs/states/lost.png" width="220" alt="Gray dashed ring"> | Gray dashed ring (`#A1A1A1`) | None | No valid reply for ~30 s, or the server reported stale data |
+| **Connection lost** | <img src="docs/states/lost.png" width="220" alt="Gray dashed ring"> | Gray dashed ring (`#A1A1A1`) | None | No valid reply for ~55 s, or the server reported stale data |
 | **Idle** | <img src="docs/states/idle.png" width="220" alt="Nothing drawn"> | None | None | Nothing to report |
 
 When several states apply at once:
@@ -78,7 +78,7 @@ T3 Code CLI (live check) ─────┘                                     
 
 1. **Server (`status_server.py`).** Runs alongside T3 Code, reads its SQLite
    database read-only, verifies active runs through the T3 Code CLI, and holds
-   matching long-poll requests for up to 20 seconds.
+   matching long-poll requests for up to 45 seconds.
 2. **Widget (`indicator.html`).** Fetches status updates and renders the marks,
    rim light, and live screen-reader summary.
 3. **Display script (`ios-display.js`).** Hosts an embedded copy of the widget
@@ -173,7 +173,7 @@ the highest-priority glowing state (or are empty). Stale responses preserve
 | --- | --- |
 | `/status`, `/t3status.json` | JSON status object |
 | `/t3status.js` | Same payload wrapped in `t3status({...});` |
-| `/t3status.js?since=<rev>` | Holds up to 20 s if `since` matches the current revision |
+| `/t3status.js?since=<rev>` | Holds up to 45 s if `since` matches the current revision |
 
 ## Run the widget
 

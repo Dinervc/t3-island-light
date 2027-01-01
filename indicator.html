@@ -398,16 +398,16 @@
 
     // ---- polling ----
     var MIN_GAP = 100, RETRY = 500, HEDGE = 1500, DEADLINE = 5000;
-    var HELD_HEDGE = 6000, HOLD_MS = 20000, HELD_DEADLINE = 25000;
+    var HELD_HEDGE = 6000, HOLD_MS = 45000, HELD_DEADLINE = 50000;
     var preferred = 0, round = null, nextTimer = null, deadline = DEADLINE, lastRev = 0;
     var held = true, confirmedHold = false, retryDelay = RETRY, lastReply = 0;
 
     function pollInterval() {
       var now = Date.now();
       if (layout.lowPower || !(state.running || state.waiting || state.failed || state.done)) return 15000;
-      if (lastChange && now - lastChange < 60000) return 1000;
-      if (state.running || state.waiting) return 3000;
-      return 10000;
+      if (lastChange && now - lastChange < 60000) return 15000;
+      if (state.running || state.waiting) return 10000;
+      return 15000;
     }
 
     function startRound(refresh) {
@@ -480,7 +480,7 @@
       // before treating silence as a lost connection.
       lostTimer = setTimeout(function () {
         if (!lost) { lost = true; render(); }
-      }, 30000);
+      }, 55000);
     }
 
     function validStatus(d) {
@@ -593,7 +593,7 @@
       if (resume) {
         suspended = false;
         document.documentElement.classList.remove("suspended");
-        if (lastReply && Date.now() - lastReply >= 30000) lost = true;
+        if (lastReply && Date.now() - lastReply >= 55000) lost = true;
         render();
       }
       if (demo) return;

@@ -188,7 +188,7 @@
       <li>
         <img class="tile" src="../docs/states/needs-input.png" width="1320" height="240" loading="lazy" alt="Indigo disc with an indigo rim">
         <div><h3>Needs input</h3><p>A chat is waiting for an answer, or is blocked waiting on another chat.</p></div>
-        <p>The rim pulses often for the first 30 seconds of the estimated wait, then about every ten seconds. After roughly five minutes it holds still. An older wait can start partway through this sequence.</p>
+        <p>The rim pulses for the first 15 seconds of the estimated wait, then holds still. An older wait can start partway through this sequence.</p>
       </li>
       <li>
         <img class="tile" src="../docs/states/failed.png" width="1320" height="240" loading="lazy" alt="Red cross with a red rim">
@@ -208,7 +208,7 @@
       <li>
         <img class="tile" src="../docs/states/lost.png" width="1320" height="240" loading="lazy" alt="Gray dashed ring, no rim">
         <div><h3>Connection lost</h3><p>The server stopped answering, or says its own data is stale.</p></div>
-        <p>The screen can look idle while connecting. The ring appears after about 30 seconds without a valid reply, even on the first connection. A stale response triggers it immediately.</p>
+        <p>The screen can look idle while connecting. The ring appears after about 55 seconds without a valid reply, even on the first connection. A stale response triggers it immediately.</p>
       </li>
       <li>
         <img class="tile" src="../docs/states/idle.png" width="1320" height="240" loading="lazy" alt="Nothing drawn">
@@ -239,7 +239,7 @@
         <ol>
           <li><code>status_server.py</code> reads chat states from T3 Code’s database, opened read-only.</li>
           <li>It asks the T3 Code command-line tool whether each run is really live.</li>
-          <li>If <code>since</code> matches the current revision, the server waits for a new revision for up to 20 seconds. Otherwise it replies immediately.</li>
+          <li>If <code>since</code> matches the current revision, the server waits for a new revision for up to 45 seconds. Otherwise it replies immediately.</li>
         </ol>
       </div>
       <svg class="arrow" viewBox="0 0 72 16" fill="none" stroke="#0d1016" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="sends the status to"><path d="M2 8h67M62 2l7 6-7 6"/></svg>

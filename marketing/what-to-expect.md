@@ -13,11 +13,11 @@ Default (`standard`) preset, ordered from most to least urgent:
 
 | State | Visual | Meaning | Over time |
 | --- | --- | --- | --- |
-| **Needs input** | Indigo disc (`#A4B3FF`), indigo rim | A chat is waiting for your answer | Pulses for ~30 s of wait age, slows for ~5 min, then holds steady |
+| **Needs input** | Indigo disc (`#A4B3FF`), indigo rim | A chat is waiting for your answer | Pulses for ~15 s of wait age, then holds steady |
 | **Failed** | Red cross (`#FF6467`), red rim | A run failed in the last 15 min | Rim flashes once and goes dark after ~1 min; cross stays until expiry |
 | **Done** | Green check (`#00D492`), green rim | A run finished | Rim blooms and stays lit until you visit or settle the chat, or a newer run replaces it |
 | **Running** | Blue arc (`#2B7FFF`), no rim | A run is live (including chats waiting on another chat) | Arc turns in steps (`ambient` adds a steady blue rim) |
-| **Connection lost** | Gray dashed ring (`#A1A1A1`), no rim | No valid reply for ~30 s, or server data is stale | Replaces all marks until fresh data arrives |
+| **Connection lost** | Gray dashed ring (`#A1A1A1`), no rim | No valid reply for ~55 s, or server data is stale | Replaces all marks until fresh data arrives |
 | **Idle** | Nothing | Nothing to report | Screen stays blank |
 
 When several states apply:
@@ -81,7 +81,7 @@ widget from connecting because it sends no key.
   the ~30-second timeout shows the dashed ring. Stale replies (`updated: 0`)
   show the ring immediately.
 - **20-second long polls.** Matching `since=<rev>` requests stay open up to
-  20 s waiting for a change.
+  45 s waiting for a change.
 - **Expiration and discovery.** Failures expire after 15 minutes
   (`--failed-minutes`). Unseen completions are discovered up to 24 hours back
   and remain until visited, settled, or superseded.

@@ -10,7 +10,7 @@ iPhone, or along the screen border on iPad, and disappears completely when idle.
 - **Green check (`#00D492`)** — a run finished. Clears when you visit or settle
   the chat, or when a newer run replaces it.
 - **Blue arc (`#2B7FFF`)** — a run is live (no rim by default).
-- **Gray dashed ring (`#A1A1A1`)** — connection lost (~30 s without a reply) or
+- **Gray dashed ring (`#A1A1A1`)** — connection lost (~55 s without a reply) or
   stale server data.
 
 Every state has its own shape (~5.6:1 minimum contrast on black), so it reads

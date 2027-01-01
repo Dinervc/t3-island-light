@@ -29,7 +29,7 @@ DONE_WINDOW_SECONDS = 86400.0
 DONE_STATE = HOME / "t3status-done.json"
 DISCOVERY_SECONDS = 900.0
 FAILED_SECONDS = 900.0
-HOLD_SECONDS = 20.0
+HOLD_SECONDS = 45.0
 KEY = ""
 
 # Same visible chats as "thread list" in this scratch project. A completed

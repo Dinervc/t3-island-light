@@ -12,12 +12,12 @@ The [widget](indicator.html), [display script](ios-display.js), and
 | --- | --- |
 | Shapes and priority | Disc, cross, check, and arc represent needs input, failed, done, and running in fixed order. Up to three appear at once; the highest-priority mark controls the rim. Chats blocked waiting on another chat count as running, not needs input. |
 | Placement | A floating black capsule sits above the measured Dynamic Island and the rim hugs the pill. Above 700 pt wide, `auto` centers the capsule at the top and lights the screen border. `lamp` scales marks to fill the screen. |
-| Motion | The blue arc rotates once every 1.2 s in 12 steps and pauses in Low Power Mode and Reduce Motion. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 30 s, slows for ~5 min, then holds steady (immediately steady in Low Power Mode). |
+| Motion | The blue arc rotates once every 1.2 s in 12 steps and pauses in Low Power Mode and Reduce Motion. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 15 s, then holds steady (immediately steady in Low Power Mode). |
 | Failed | The red rim flashes once and goes dark after ~1 min; the cross remains for 15 min by default. |
 | Done | Green check and rim stay lit until the chat is visited or settled after completion, or replaced by a newer run. |
 | Quiet periods | `quiet` and `quietHours` hide done and running while keeping needs input, failed, and connection lost. Reduce Motion stops the arc and replaces the waiting pulse with a double rim. |
 | Screen readers | Each render updates a polite `role="status"` region with current counts, connection loss, or idle (no announcement cooldown). |
-| Connection | A gray dashed ring appears immediately on stale data (`updated: 0`) or after ~30 s without a valid reply, including startup. Matching revisions hold requests for up to 20 s; see [Addresses](README.md#addresses). |
+| Connection | A gray dashed ring appears immediately on stale data (`updated: 0`) or after ~55 s without a valid reply, including startup. Matching revisions hold requests for up to 45 s; see [Addresses](README.md#addresses). |
 | Server and tooling | Uses SQLite `PRAGMA data_version` to skip redundant queries, tracks `oldestWaiting`, discovers unseen completions from the last 24 hours, and persists pending completions per project. Includes demo mode, adaptive polling fallback, and a generated iOS widget copy. |
 
 ### Marks
@@ -126,8 +126,7 @@ No bounce, no confetti; rapid updates coalesce into one transition.
 - **Running: quiet proof of life.** Original spec: 30° tick every 2 s while
   data is fresh, no rim. (Shipped: 12-step rotation every 1.2 s.)
 - **Needs input: a tap on the shoulder.** Double soft pulse on the 2.4 s beat
-  (40% → 100% → 60% → 100% over 900 ms) for 0–30 s, slowing to one soft pulse
-  every fourth beat (9.6 s) from 30 s to 5 min, then holding steady at 60%. A
+  (40% → 100% → 60% → 100% over 900 ms) for 0–15 s, then holding steady at 60%. A
   new request restarts the sequence; shouting louder over an old wait does not
   help.
 - **Failed: a full stop.** Cross appears immediately; rim flashes once to 100%,
@@ -138,8 +137,8 @@ No bounce, no confetti; rapid updates coalesce into one transition.
 - **All clear.** When the last active chat clears, marks simply retract. (An
   early white sweep across the island was dropped because it read like a visual
   glitch.)
-- **Connection lost: honest doubt.** After ~30 s without a valid reply (above
-  the 20 s hold), or immediately on `updated: 0`, the dashed ring replaces all
+- **Connection lost: honest doubt.** After ~55 s without a valid reply (above
+  the 45 s hold), or immediately on `updated: 0`, the dashed ring replaces all
   counts—stale counts are worse than none.
 
 ### Placement and size
@@ -205,7 +204,7 @@ reach the overlay.
 Polling every second means 86,400 requests/day—mostly "nothing changed"—while
 continuous filter animations keep the compositor awake.
 
-1. **Hold requests.** `/t3status.js?since=<rev>` waits up to 20 s for a change
+1. **Hold requests.** `/t3status.js?since=<rev>` waits up to 45 s for a change
    (~4,300 requests on a quiet day) with faster updates than 1 s polling.
 2. **Adaptive polling fallback.** When an endpoint does not hold: 1 s within
    60 s of a change, 3 s while running/waiting, 10 s otherwise, 15 s in Low
@@ -260,9 +259,9 @@ statistics (this is an indicator, not a dashboard).
 
 | Step | Scope | Done when |
 | --- | --- | --- |
-| 1. Trust | Connection-lost mark, `updated` check, demo mode, generated iOS copy | Stopping the server shows within 15 s (revised to ~30 s with 20 s hold) |
+| 1. Trust | Connection-lost mark, `updated` check, demo mode, generated iOS copy | Stopping the server shows within 15 s (revised to ~55 s with 45 s hold) |
 | 2. Language | Marks, palette, digits, capsule, rim | Grayscale test passes |
 | 3. Motion | Shared clock, fading attention, Reduce Motion | No rim animation runs 5 min after a wait starts |
-| 4. Battery | Adaptive polling, then 20 s held requests | Budget measured and met on hardware |
+| 4. Battery | Adaptive polling, then 45 s held requests | Budget measured and met on hardware |
 | 5. Reach | Layouts for rotation, notch, and iPad | Verified on each device class |
 | 6. Extras | Waiting age, desk lamp, multi-machine | Added selectively if warranted |
