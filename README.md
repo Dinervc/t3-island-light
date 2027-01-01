@@ -232,9 +232,11 @@ Keep private addresses out of commits and configure iOS via `servers`.
 
 Multiple addresses (such as LAN and VPN) are tried in order, preferring the
 last address that succeeded and failing over to another on error or timeout.
-The widget starts in 20-second long-poll mode (avoiding redundant failover once
-a full hold is confirmed) and falls back to adaptive polling if an endpoint
-returns unchanged revisions immediately.
+Startup, resume and network reconnection fetch a snapshot. If it stalls, the
+widget tries the next address after 1.5 seconds. A long poll can stay quiet
+for 45 seconds, so the widget waits 46 seconds before trying an alternate
+during a silent hold. An explicit error triggers immediate failover. Endpoints
+that return unchanged revisions immediately use adaptive polling.
 
 ## Development
 
@@ -244,6 +246,7 @@ Unit tests use fixture data and do not require T3 Code:
 
 ```sh
 python3 -m unittest -v
+node --test test_widget_transport.cjs
 ```
 
 ### Sync the iPhone copy
