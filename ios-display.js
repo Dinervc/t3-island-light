@@ -21,12 +21,16 @@ var T3_WINDOW_ID = "com.dinervc.t3status.window";
 // window is not one of them. Remove leftovers before creating a new one.
 function t3CleanupOldWindows() {
   try {
-    var ws = views("UIWindow");
-    for (var i = 0; i < ws.length; i++) {
-      var w = ws[i];
+    var webs = views("WKWebView");
+    for (var i = 0; i < webs.length; i++) {
+      var web = webs[i];
       try {
-        if (w === t3Win) continue;
-        if (String(w.accessibilityIdentifier() || "") !== T3_WINDOW_ID) continue;
+        var w = web.window();
+        if (!w || w === t3Win) continue;
+        var ours = String(w.accessibilityIdentifier() || "") === T3_WINDOW_ID;
+        // Earlier versions did not tag the window; their page title still starts with T3:.
+        if (!ours) { try { ours = String(web.title() || "").indexOf("T3:") === 0; } catch (e) {} }
+        if (!ours) continue;
         w.setHidden_(true);
         try { w.setWindowScene_(null); } catch (e) {}
         try { w.removeFromSuperview(); } catch (e) {}
