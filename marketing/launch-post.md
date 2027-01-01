@@ -9,13 +9,14 @@ iPhone, or along the screen border on iPad, and disappears completely when idle.
   flashes once and goes dark after ~1 minute while the cross stays.
 - **Green check (`#00D492`)** — a run finished. Clears when you visit or settle
   the chat, or when a newer run replaces it.
-- **Blue arc (`#2B7FFF`)** — a run is live (no rim by default).
+- **Static blue dashed circle (`#51A2FF`)** — a run is live. It matches T3
+  Code’s working icon and has no rim by default.
 - **Gray dashed ring (`#A1A1A1`)** — connection lost (~55 s without a reply) or
   stale server data.
 
-Every state has its own shape (~5.6:1 minimum contrast on black), so it reads
-clearly without color. By design, there are no sounds, chat titles, progress
-bars, or usage statistics.
+The four chat states have distinct shapes. All marks have at least 7.27:1
+contrast on black. By design, there are no sounds, chat titles, progress bars,
+or usage statistics.
 
 A local Python server on macOS or Linux reads T3 Code's database read-only and
 serves counts, timing metadata, and thread/environment IDs—never chat titles or

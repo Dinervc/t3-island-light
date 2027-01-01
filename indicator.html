@@ -8,7 +8,7 @@
     --amber: #A4B3FF;
     --red: #FF6467;
     --mint: #00D492;
-    --white: #2B7FFF;
+    --white: #51A2FF;
     --gray: #A1A1A1;
     --beat: 2.4s;
   }
@@ -72,10 +72,6 @@
   .g svg { width: 8px; height: 8px; display: block; overflow: visible; }
   .g .n { font-size: 11px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.01em; }
   .g .n:empty { display: none; }
-  /* Twenty turns at ten steps per second, then hold the icon still. */
-  #arc { transform-origin: center; }
-  #arc.spin { animation: spin 1.2s steps(12) 20; }
-  @keyframes spin { to { transform: rotate(360deg); } }
 
   @keyframes rimPulse { 0% { opacity: .4; } 12% { opacity: 1; } 24% { opacity: .6; } 36% { opacity: 1; } 48% { opacity: .6; } 100% { opacity: .6; } }
   @keyframes rimSlow { 0% { opacity: .6; } 4% { opacity: 1; } 8% { opacity: .6; } 100% { opacity: .6; } }
@@ -87,15 +83,13 @@
   @keyframes rimSettle { 0% { opacity: 0; } 3.6% { opacity: 1; } 100% { opacity: .6; } }
   .rim.flash { animation: rimFlash .5s ease-in-out; }
   .rim.settle { animation: rimSettle 1.66s ease-out; }
-  .low-power #arc { animation: none; }
-  .suspended #arc, .suspended .rim { animation-play-state: paused; }
+  .suspended .rim { animation-play-state: paused; }
   .suspended #stage * { transition: none !important; }
 
   @media (prefers-reduced-motion: reduce) {
     #plate, #plate.on, #plate.retract, #marks, .rim, .g .n { transition-duration: .2s !important; }
     #plate, #plate.on, #plate.retract { transform: none !important; }
     .rim { animation: none !important; }
-    #arc { animation: none !important; }
     #sweep { display: none !important; }
   }
   @media (prefers-contrast: more) {
@@ -162,15 +156,22 @@
       waiting: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#A4B3FF"/></svg>',
       failed: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#FF6467" stroke-width="1.9" stroke-linecap="round"/></svg>',
       done: '<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.2 4.2L3.3 6.3L6.8 1.9" stroke="#00D492" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      running: '<svg id="arc" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 0.8A3.2 3.2 0 1 1 0.8 4" stroke="#2B7FFF" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
+      running: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#51A2FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/>' +
+        '<path d="M13.9 21.818a10 10 0 0 1-3.8 0"/>' +
+        '<path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/>' +
+        '<path d="M2.182 13.9a10 10 0 0 1 0-3.8"/>' +
+        '<path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/>' +
+        '<path d="M21.818 10.1a10 10 0 0 1 0 3.8"/>' +
+        '<path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/>' +
+        '<path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>',
       lost: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.3" fill="none" stroke="#A1A1A1" stroke-width="1.4" stroke-dasharray="2 1.6"/></svg>'
     };
-    var COLOR = { waiting: "#A4B3FF", failed: "#FF6467", done: "#00D492", running: "#2B7FFF", lost: "#A1A1A1" };
+    var COLOR = { waiting: "#A4B3FF", failed: "#FF6467", done: "#00D492", running: "#51A2FF", lost: "#A1A1A1" };
 
     var lastChange = 0, renderTimer = null;
     var hostVersion = 0, tapTarget = "";
     var waitingSince = 0, oldestSince = 0, failedSince = 0, failedTarget = null;
-    var runningSince = 0;
     var lost = false, lostTimer = null;
     var rimColor = null, rimMode = "", sweepTimer = null;
     var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -272,19 +273,6 @@
     }
 
     // ---- marks ----
-    function updateArc(now) {
-      var arc = document.getElementById("arc");
-      if (!arc) return;
-      // Continue from the original start time after a redraw or resume.
-      var elapsed = Math.max(0, now - runningSince);
-      if (suspended || document.hidden || layout.lowPower || (reducedMotion && reducedMotion.matches) || elapsed >= 6000) {
-        arc.classList.remove("spin");
-      } else if (!arc.classList.contains("spin")) {
-        arc.style.animationDelay = -elapsed + "ms";
-        arc.classList.add("spin");
-      }
-    }
-
     function renderMarks(items) {
       var html = "";
       items.forEach(function (it) {
@@ -339,7 +327,6 @@
         if (items.length > 3) items.length = 3;
       }
       renderMarks(items);
-      updateArc(now);
 
       var any = items.length > 0;
       if (any) { plate.className = "on"; marks.className = "on"; }
@@ -505,15 +492,6 @@
       state = d;
       lastRev = d.rev;
       var targetChanged = !sameTarget(prev, d);
-      // A higher-priority mark owns the link, so its ID says nothing about
-      // which chats are running. Ignore revisions that only update wait age.
-      var runningTargetChanged = targetChanged && !prev.waiting && !prev.failed && !prev.done &&
-        !d.waiting && !d.failed && !d.done;
-      if (d.running && (prev.running !== d.running || runningTargetChanged)) {
-        runningSince = now;
-        // A different chat or a change above 9 can leave the markup identical.
-        delete marks.dataset.html;
-      }
       var changed = wasLost !== lost || prev.waiting !== d.waiting || prev.failed !== d.failed ||
         prev.done !== d.done || prev.running !== d.running || targetChanged;
       // The server can advance rev every second for oldestWaiting alone.
@@ -580,7 +558,6 @@
     function suspend() {
       suspended = true;
       document.documentElement.classList.add("suspended");
-      updateArc(Date.now());
       endRound();
       clearTimeout(lostTimer); lostTimer = null;
       clearTimeout(renderTimer); nextRender = 0;
@@ -674,7 +651,6 @@
         if (k in st) st[k] = v;
       });
       state = st;
-      if (st.running) runningSince = Date.now();
       if (st.waiting) waitingSince = Date.now();
       if (st.failed) failedSince = Date.now();
       if (q.get("lost") === "1") lost = true;

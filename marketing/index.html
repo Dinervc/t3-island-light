@@ -150,7 +150,7 @@
     <img class="needs" src="../docs/states/needs-input.png" width="1320" height="240" alt="Indigo disc above the Dynamic Island, with an indigo rim light around it">
     <img class="failed" src="../docs/states/failed.png" width="1320" height="240" alt="Red cross above the Dynamic Island, with a red rim light around it">
     <img class="done" src="../docs/states/done.png" width="1320" height="240" alt="Green check above the Dynamic Island, with a green rim light around it">
-    <img class="running" src="../docs/states/running.png" width="1320" height="240" alt="Blue open arc above the Dynamic Island, no rim light">
+    <img class="running" src="../docs/states/running.png" width="1320" height="240" alt="Blue dashed circle above the Dynamic Island, no rim light">
     <img class="lost" src="../docs/states/lost.png" width="1320" height="240" alt="Gray dashed ring above the Dynamic Island, no rim light">
     <img class="idle" src="../docs/states/idle.png" width="1320" height="240" alt="Nothing drawn">
   </div>
@@ -201,9 +201,9 @@
         <p>The rim blooms, then settles to a steady glow. A completion the server did not see live is picked up only if it finished within the last 24 hours.</p>
       </li>
       <li>
-        <img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Blue open arc, no rim">
+        <img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Blue dashed circle, no rim">
         <div><h3>Running</h3><p>A run is confirmed live.</p></div>
-        <p>The arc turns continuously with no rim light by default. The <code>ambient</code> preset adds a faint, steady blue rim when running is the only state.</p>
+        <p>The static blue dashed circle matches T3 Code’s working icon. The rim stays dark by default. The <code>ambient</code> preset adds a faint, steady blue rim when running is the only state.</p>
       </li>
       <li>
         <img class="tile" src="../docs/states/lost.png" width="1320" height="240" loading="lazy" alt="Gray dashed ring, no rim">
@@ -322,15 +322,15 @@
       <figure><img class="tile" src="../docs/states/needs-input.png" width="1320" height="240" loading="lazy" alt="Needs input in grayscale: a filled disc"><figcaption>Disc: needs input</figcaption></figure>
       <figure><img class="tile" src="../docs/states/failed.png" width="1320" height="240" loading="lazy" alt="Failed in grayscale: a cross"><figcaption>Cross: failed</figcaption></figure>
       <figure><img class="tile" src="../docs/states/done.png" width="1320" height="240" loading="lazy" alt="Done in grayscale: a check"><figcaption>Check: done</figcaption></figure>
-      <figure><img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Running in grayscale: an open arc"><figcaption>Open arc: running</figcaption></figure>
+      <figure><img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Running in grayscale: a dashed circle"><figcaption>Dashed circle: running</figcaption></figure>
     </div>
     <dl class="notes">
-      <div><dt>Each shape has a color</dt><dd>The disc is indigo (<code>#A4B3FF</code>), the cross red (<code>#FF6467</code>), the check green (<code>#00D492</code>), the arc blue (<code>#2B7FFF</code>) and the dashed ring gray (<code>#A1A1A1</code>).</dd></div>
+      <div><dt>Each shape has a color</dt><dd>The disc is indigo (<code>#A4B3FF</code>), the cross red (<code>#FF6467</code>), the check green (<code>#00D492</code>), the dashed circle blue (<code>#51A2FF</code>) and the dashed ring gray (<code>#A1A1A1</code>).</dd></div>
       <div><dt>Attention fades, information stays</dt><dd>Motion announces a change and then calms down. The mark remains for as long as it is true.</dd></div>
       <div><dt>Silence has to be trustworthy</dt><dd>When the server goes quiet, the marks give way to a dashed ring instead of a blank screen.</dd></div>
       <div><dt>The island stays an island</dt><dd>The rim hugs the pill itself. The marks float above it on a small black capsule, so it never turns into a notch.</dd></div>
-      <div><dt>Readable marks</dt><dd>The blue running arc has the lowest contrast against solid black, about 5.6:1. On iPad, the border’s contrast varies with the content behind it. Increased contrast enlarges the marks.</dd></div>
-      <div><dt>Reduce Motion is respected</dt><dd>Nothing slides, turns or pulses. Needs input gets a double rim line in place of the pulse.</dd></div>
+      <div><dt>Readable marks</dt><dd>The red cross for failed runs has the lowest contrast against solid black at about 7.27:1. The blue dashed circle reaches 7.96:1. On iPad, the border’s contrast varies with the content behind it. Increased contrast enlarges the marks.</dd></div>
+      <div><dt>Reduce Motion is respected</dt><dd>Nothing slides or pulses. Needs input gets a double rim line in place of the pulse.</dd></div>
     </dl>
   </section>
 </main>

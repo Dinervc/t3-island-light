@@ -10,12 +10,12 @@ The [widget](indicator.html), [display script](ios-display.js), and
 
 | Area | Shipping behavior |
 | --- | --- |
-| Shapes and priority | Disc, cross, check, and arc represent needs input, failed, done, and running in fixed order. Up to three appear at once; the highest-priority mark controls the rim. Chats blocked waiting on another chat count as running, not needs input. |
+| Shapes and priority | Disc, cross, check, and dashed circle represent needs input, failed, done, and running in fixed order. Up to three appear at once; the highest-priority mark controls the rim. Chats blocked waiting on another chat count as running, not needs input. |
 | Placement | A floating black capsule sits above the measured Dynamic Island and the rim hugs the pill. Above 700 pt wide, `auto` centers the capsule at the top and lights the screen border. `lamp` scales marks to fill the screen. |
-| Motion | The blue arc rotates once every 1.2 s in 12 steps and pauses in Low Power Mode and Reduce Motion. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 15 s, then holds steady (immediately steady in Low Power Mode). |
+| Motion | The blue dashed circle never animates. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 15 s, then holds steady (immediately steady in Low Power Mode). |
 | Failed | The red rim flashes once and goes dark after ~1 min; the cross remains for 15 min by default. |
 | Done | Green check and rim stay lit until the chat is visited or settled after completion, or replaced by a newer run. |
-| Quiet periods | `quiet` and `quietHours` hide done and running while keeping needs input, failed, and connection lost. Reduce Motion stops the arc and replaces the waiting pulse with a double rim. |
+| Quiet periods | `quiet` and `quietHours` hide done and running while keeping needs input, failed, and connection lost. Reduce Motion replaces the waiting pulse with a double rim. |
 | Screen readers | Each render updates a polite `role="status"` region with current counts, connection loss, or idle (no announcement cooldown). |
 | Connection | A gray dashed ring appears immediately on stale data (`updated: 0`) or after ~55 s without a valid reply, including startup. Matching revisions hold requests for up to 45 s; see [Addresses](README.md#addresses). |
 | Server and tooling | Uses SQLite `PRAGMA data_version` to skip redundant queries, tracks `oldestWaiting`, discovers unseen completions from the last 24 hours, and persists pending completions per project. Includes demo mode, adaptive polling fallback, and a generated iOS widget copy. |
@@ -28,14 +28,14 @@ the [early mockup](mockup.png).
 | State | Mark | Color on black | Contrast | Rationale |
 | --- | --- | --- | --- | --- |
 | Needs input | Filled disc, 8 pt | Indigo `#A4B3FF` | 10.5:1 | Heaviest shape for the highest-priority state |
-| Failed | Cross, 1.9 pt stroke | Red `#FF6467` | 7.3:1 | Reads immediately as stopped |
+| Failed | Cross, 1.9 pt stroke | Red `#FF6467` | 7.27:1 | Reads immediately as stopped |
 | Done | Check, 1.8 pt stroke | Green `#00D492` | 10.8:1 | Reads immediately as finished |
-| Running | Three-quarter arc, 1.6 pt stroke | Blue `#2B7FFF` | 5.6:1 | Open shape for work in progress |
+| Running | Static dashed circle (Lucide `circle-dashed`) | T3 Code blue `#51A2FF` | 7.96:1 | Matches T3 Code’s working icon |
 | Connection lost | Dashed ring, 1.4 pt stroke | Gray `#A1A1A1` | 8.1:1 | Visibly broken, yet quiet |
 | Idle | None | None | n/a | Nothing to say |
 
-The lowest contrast against black is ~5.6:1 (the blue running arc), well above
-WCAG's 3:1 requirement for graphics.
+The red cross for failed runs has the lowest contrast against black at
+~7.27:1, well above WCAG's 3:1 requirement for graphics.
 
 ## Remaining goals
 
@@ -51,8 +51,8 @@ WCAG's 3:1 requirement for graphics.
 
 This historical brief records the starting direction, trade-offs, and targets.
 References to the "prototype" describe the initial build before the redesign.
-The [current marks](#marks) use an updated palette, and the floating capsule
-and 12-step arc superseded the docked plate and 2-second tick.
+The [current marks](#marks) use an updated palette and a static dashed circle
+for running. A floating capsule replaced the docked plate.
 
 ![Six proposed states: idle, running, needs input, failed, done and connection lost](docs/concept.svg)
 
@@ -123,8 +123,8 @@ No bounce, no confetti; rapid updates coalesce into one transition.
 ### How each state should feel
 
 - **Idle: absence.** Leave the island untouched. No permanent gray dot.
-- **Running: quiet proof of life.** Original spec: 30° tick every 2 s while
-  data is fresh, no rim. (Shipped: 12-step rotation every 1.2 s.)
+- **Running: quiet proof of life.** A static blue dashed circle shows that a
+  run is live. The rim stays dark by default.
 - **Needs input: a tap on the shoulder.** Double soft pulse on the 2.4 s beat
   (40% → 100% → 60% → 100% over 900 ms) for 0–15 s, then holding steady at 60%. A
   new request restarts the sequence; shouting louder over an old wait does not
@@ -181,13 +181,12 @@ identify every state.
 
 #### Reduce Motion
 
-Under `prefers-reduced-motion: reduce`, nothing slides, rotates, or pulses.
-Changes become 200 ms cross-fades, the arc stands still, and needs input uses a
-**double rim line** instead of pulsing.
+Under `prefers-reduced-motion: reduce`, nothing slides or pulses. Changes
+become 200 ms cross-fades, and needs input uses a **double rim line**.
 
 #### Contrast and flashing
 
-- All current marks clear 5.6:1 against black (see [Marks](#marks)).
+- All current marks reach at least 7.27:1 against black (see [Marks](#marks)).
 - Under `prefers-contrast: more`, the rim widens to 2.5 pt without blur and
   marks scale up by 15%.
 - Nothing flashes more than three times per second in any state combination.

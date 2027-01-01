@@ -26,17 +26,20 @@ matrix.
 
 ## What it shows
 
-Each state has a distinct shape and color, so status reads cleanly even in
-grayscale. The default `standard` preset ranks states from most to least urgent:
+The four chat states have distinct shapes, even in grayscale. The default
+`standard` preset ranks states from most to least urgent:
 
 | State | Preview | Mark | Rim | Meaning |
 | --- | --- | --- | --- | --- |
-| **Needs input** | <img src="docs/states/needs-input.png" width="220" alt="Indigo disc with an indigo rim"> | Indigo disc (`#A4B3FF`) | Indigo; pulses, slows, then holds steady | A chat is waiting for your answer |
+| **Needs input** | <img src="docs/states/needs-input.png" width="220" alt="Indigo disc with an indigo rim"> | Indigo disc (`#A4B3FF`) | Indigo; pulses for 15 s, then holds steady | A chat is waiting for your answer |
 | **Failed** | <img src="docs/states/failed.png" width="220" alt="Red cross with a red rim"> | Red cross (`#FF6467`) | Red; flashes once, then goes dark after ~1 min while the cross stays | A run failed in the last 15 minutes |
 | **Done** | <img src="docs/states/done.png" width="220" alt="Green check with a green rim"> | Green check (`#00D492`) | Green; blooms, then stays lit | A run finished and the chat has not been visited or settled since |
-| **Running** | <img src="docs/states/running.png" width="220" alt="Blue arc"> | Blue arc (`#2B7FFF`), turning | None (`ambient` adds a steady blue rim) | A run is live (including chats waiting on another chat) |
+| **Running** | <img src="docs/states/running.png" width="220" alt="Blue dashed circle"> | Static dashed circle in T3 Code blue (`#51A2FF`) | None (`ambient` adds a steady blue rim) | A run is live (including chats waiting on another chat) |
 | **Connection lost** | <img src="docs/states/lost.png" width="220" alt="Gray dashed ring"> | Gray dashed ring (`#A1A1A1`) | None | No valid reply for ~55 s, or the server reported stale data |
 | **Idle** | <img src="docs/states/idle.png" width="220" alt="Nothing drawn"> | None | None | Nothing to report |
+
+The running mark matches T3 Code’s working icon, Lucide’s `circle-dashed`.
+It stays still for the entire run.
 
 When several states apply at once:
 
@@ -300,7 +303,7 @@ section of `indicator.html`.
 
 ## Design
 
-T3 Island Light uses shape-coded marks (minimum ~5.6:1 contrast against black),
+T3 Island Light uses shape-coded marks (minimum ~7.27:1 contrast against black),
 a floating black capsule, a single-color rim light, and an explicit
 connection-lost state. It respects Reduce Motion, increased contrast, and Low
 Power Mode, and omits sounds, chat titles, progress bars, and usage statistics

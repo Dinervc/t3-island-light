@@ -16,7 +16,7 @@ Default (`standard`) preset, ordered from most to least urgent:
 | **Needs input** | Indigo disc (`#A4B3FF`), indigo rim | A chat is waiting for your answer | Pulses for ~15 s of wait age, then holds steady |
 | **Failed** | Red cross (`#FF6467`), red rim | A run failed in the last 15 min | Rim flashes once and goes dark after ~1 min; cross stays until expiry |
 | **Done** | Green check (`#00D492`), green rim | A run finished | Rim blooms and stays lit until you visit or settle the chat, or a newer run replaces it |
-| **Running** | Blue arc (`#2B7FFF`), no rim | A run is live (including chats waiting on another chat) | Arc turns in steps (`ambient` adds a steady blue rim) |
+| **Running** | Blue dashed circle (`#51A2FF`), no rim | A run is live (including chats waiting on another chat) | Stays still like T3 Code’s working icon (`ambient` adds a steady blue rim) |
 | **Connection lost** | Gray dashed ring (`#A1A1A1`), no rim | No valid reply for ~55 s, or server data is stale | Replaces all marks until fresh data arrives |
 | **Idle** | Nothing | Nothing to report | Screen stays blank |
 

@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "states.png")
 STATES = [
     ("idle", "Idle", "Nothing to report. The island stays dark."),
-    ("running", "Running", "A blue arc spins while a run is active."),
+    ("running", "Running", "A static blue dashed circle marks a live run."),
     ("needs-input", "Needs input", "The indigo rim pulses when a chat needs you."),
     ("failed", "Failed", "A red cross appears; the rim can flash once, then goes dark after about a minute."),
     ("done", "Done", "The green rim stays lit until you visit or settle the chat, or a newer run replaces it."),
