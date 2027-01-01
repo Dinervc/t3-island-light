@@ -15,6 +15,7 @@ OUT = os.path.join(ROOT, "docs", "states.png")
 STATES = [
     ("idle", "Idle", "Nothing to report. The island stays dark."),
     ("running", "Running", "A static blue dashed circle marks a live run."),
+    ("waiting", "Waiting", "A gray dashed circle with a dot means a chat is waiting on other work."),
     ("needs-input", "Needs input", "The indigo rim pulses when a chat needs you."),
     ("failed", "Failed", "A red cross appears; the rim can flash once, then goes dark after about a minute."),
     ("done", "Done", "The green rim stays lit until you visit or settle the chat, or a newer run replaces it."),
@@ -48,10 +49,14 @@ def find_chrome():
 rows = []
 for key, title, sub in STATES:
     path = os.path.join(ROOT, "docs", "states", key + ".png")
+    mime = "image/png"
+    if key == "waiting" and not os.path.exists(path):
+        path = os.path.join(ROOT, "docs", "states", "waiting.svg")
+        mime = "image/svg+xml"
     if not os.path.exists(path):
         sys.exit("missing " + path + "; run tools/render_states.py first")
     b64 = base64.b64encode(open(path, "rb").read()).decode()
-    rows.append('<div class="row"><div class="label"><b>%s</b><span>%s</span></div><img src="data:image/png;base64,%s"></div>' % (title, sub, b64))
+    rows.append('<div class="row"><div class="label"><b>%s</b><span>%s</span></div><img src="data:%s;base64,%s"></div>' % (title, sub, mime, b64))
 
 html = '''<!doctype html><meta charset="utf-8"><style>
 body {
@@ -73,7 +78,7 @@ tmp = os.path.join(ROOT, "docs", ".states-sheet.html")
 open(tmp, "w", encoding="utf-8").write(html)
 try:
     subprocess.run([find_chrome(), "--headless", "--disable-gpu", "--hide-scrollbars", "--no-sandbox",
-                    "--force-device-scale-factor=2", "--window-size=880,1060",
+                    "--force-device-scale-factor=2", "--window-size=880,1189",
                     "--screenshot=" + OUT, "file://" + tmp], capture_output=True, timeout=60)
 finally:
     os.remove(tmp)

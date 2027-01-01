@@ -11,10 +11,12 @@ iPhone, or along the screen border on iPad, and disappears completely when idle.
   the chat, or when a newer run replaces it.
 - **Static blue dashed circle (`#51A2FF`)** — a run is live. It matches T3
   Code’s working icon and has no rim by default.
+- **Gray dashed circle with a center dot (`#A3A3A3`)** means a chat is waiting
+  on another thread or task.
 - **Gray dashed ring (`#A1A1A1`)** — connection lost (~55 s without a reply) or
   stale server data.
 
-The four chat states have distinct shapes. All marks have at least 7.27:1
+The five chat states have distinct shapes. All marks have at least 7.27:1
 contrast on black. By design, there are no sounds, chat titles, progress bars,
 or usage statistics.
 

@@ -10,12 +10,12 @@ The [widget](indicator.html), [display script](ios-display.js), and
 
 | Area | Shipping behavior |
 | --- | --- |
-| Shapes and priority | Disc, cross, check, and dashed circle represent needs input, failed, done, and running in fixed order. Up to three appear at once; the highest-priority mark controls the rim. Chats blocked waiting on another chat count as running, not needs input. |
+| Shapes and priority | Show up to three marks in order of priority. Needs input, failed, done, running, then waiting. The highest-priority mark controls the rim. |
 | Placement | A floating black capsule sits above the measured Dynamic Island and the rim hugs the pill. Above 700 pt wide, `auto` centers the capsule at the top and lights the screen border. `lamp` scales marks to fill the screen. |
-| Motion | The blue dashed circle never animates. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 15 s, then holds steady (immediately steady in Low Power Mode). |
+| Motion | The blue and gray dashed circles stay still. `ambient` adds a steady blue rim when only running applies. The indigo rim beats every 2.4 s for 15 s, then holds steady (immediately steady in Low Power Mode). |
 | Failed | The red rim flashes once and goes dark after ~1 min; the cross remains for 15 min by default. |
 | Done | Green check and rim stay lit until the chat is visited or settled after completion, or replaced by a newer run. |
-| Quiet periods | `quiet` and `quietHours` hide done and running while keeping needs input, failed, and connection lost. Reduce Motion replaces the waiting pulse with a double rim. |
+| Quiet periods | `quiet` and `quietHours` hide done, running, and waiting while keeping needs input, failed, and connection lost. Reduce Motion replaces the input pulse with a double rim. |
 | Screen readers | Each render updates a polite `role="status"` region with current counts, connection loss, or idle (no announcement cooldown). |
 | Connection | A gray dashed ring appears immediately on stale data (`updated: 0`) or after ~55 s without a valid reply, including startup. Matching revisions hold requests for up to 45 s; see [Addresses](README.md#addresses). |
 | Server and tooling | Uses SQLite `PRAGMA data_version` to skip redundant queries, tracks `oldestWaiting`, discovers unseen completions from the last 24 hours, and persists pending completions per project. Includes demo mode, adaptive polling fallback, and a generated iOS widget copy. |
@@ -31,6 +31,7 @@ the [early mockup](mockup.png).
 | Failed | Cross, 1.9 pt stroke | Red `#FF6467` | 7.27:1 | Reads immediately as stopped |
 | Done | Check, 1.8 pt stroke | Green `#00D492` | 10.8:1 | Reads immediately as finished |
 | Running | Static dashed circle (Lucide `circle-dashed`) | T3 Code blue `#51A2FF` | 7.96:1 | Matches T3 Code’s working icon |
+| Waiting | Dashed circle with a center dot (Lucide `circle-dot-dashed`) | Sidebar gray `#A3A3A3` | 8.33:1 | The chat is waiting on other work |
 | Connection lost | Dashed ring, 1.4 pt stroke | Gray `#A1A1A1` | 8.1:1 | Visibly broken, yet quiet |
 | Idle | None | None | n/a | Nothing to say |
 
@@ -81,9 +82,8 @@ for running. A floating capsule replaced the docked plate.
 
 #### Mark order
 
-Fixed left-to-right order: needs input, failed, done, running. Fixed positions
-build muscle memory. Show at most three marks; when all four apply, drop
-running.
+Fixed left-to-right order: needs input, failed, done, running, waiting.
+Show the first three states with nonzero counts.
 
 #### The plate (original docked concept)
 

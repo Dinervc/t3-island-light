@@ -52,7 +52,7 @@
 
   .switch { border: 0; margin: clamp(32px, 4vw, 48px) auto 0; padding: 0; max-width: 760px; min-width: 0; }
   .switch legend { width: 100%; padding: 0; margin-bottom: 12px; color: var(--dim); font-size: .9375rem; }
-  .options { display: grid; grid-template-columns: repeat(6, auto); justify-content: center; gap: 6px; }
+  .options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .options label { position: relative; cursor: pointer; }
   .options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .options span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: .9375rem; white-space: nowrap; color: var(--cool); }
@@ -68,11 +68,13 @@
   .hero:has([value=failed]:checked) .screen .failed,
   .hero:has([value=done]:checked) .screen .done,
   .hero:has([value=running]:checked) .screen .running,
+  .hero:has([value=blocked]:checked) .screen .blocked,
   .hero:has([value=lost]:checked) .screen .lost,
   .hero:has([value=idle]:checked) .screen .idle { display: block; }
   .hero:has([value=failed]:checked) .meaning .failed,
   .hero:has([value=done]:checked) .meaning .done,
   .hero:has([value=running]:checked) .meaning .running,
+  .hero:has([value=blocked]:checked) .meaning .blocked,
   .hero:has([value=lost]:checked) .meaning .lost,
   .hero:has([value=idle]:checked) .meaning .idle { visibility: visible; }
 
@@ -109,7 +111,7 @@
   .note p + h3 { margin-top: 20px; }
   .more { margin-top: 32px; }
 
-  .gray { margin-top: 48px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .gray { margin-top: 48px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
   .gray .tile { filter: grayscale(1); }
   .gray figcaption { margin-top: 10px; font-size: .9375rem; color: var(--soft); }
   .notes { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px 56px; }
@@ -130,14 +132,13 @@
     .flow { grid-template-columns: 1fr; }
     .arrow { transform: rotate(90deg); margin: 28px auto; }
     .gray { grid-template-columns: 1fr 1fr; }
-    .options { grid-template-columns: repeat(3, auto); }
   }
   @media (max-width: 560px) {
     .states { gap: 40px; }
     .states li { grid-template-columns: 1fr; }
     .states li > img { grid-row: auto; margin-bottom: 8px; }
     .notes, footer .wrap { grid-template-columns: 1fr; }
-    .options { grid-template-columns: repeat(2, 1fr); }
+    .options { display: grid; grid-template-columns: repeat(2, 1fr); }
     .bar { font-size: .8125rem; }
   }
 </style>
@@ -151,6 +152,7 @@
     <img class="failed" src="../docs/states/failed.png" width="1320" height="240" alt="Red cross above the Dynamic Island, with a red rim light around it">
     <img class="done" src="../docs/states/done.png" width="1320" height="240" alt="Green check above the Dynamic Island, with a green rim light around it">
     <img class="running" src="../docs/states/running.png" width="1320" height="240" alt="Blue dashed circle above the Dynamic Island, no rim light">
+    <img class="blocked" src="../docs/states/waiting.svg" width="1320" height="240" alt="Gray dashed circle with a center dot above the Dynamic Island">
     <img class="lost" src="../docs/states/lost.png" width="1320" height="240" alt="Gray dashed ring above the Dynamic Island, no rim light">
     <img class="idle" src="../docs/states/idle.png" width="1320" height="240" alt="Nothing drawn">
   </div>
@@ -164,14 +166,16 @@
         <label><input type="radio" name="state" value="failed"><span>Failed</span></label>
         <label><input type="radio" name="state" value="done"><span>Done</span></label>
         <label><input type="radio" name="state" value="running"><span>Running</span></label>
+        <label><input type="radio" name="state" value="blocked"><span>Waiting</span></label>
         <label><input type="radio" name="state" value="lost"><span>Connection lost</span></label>
         <label><input type="radio" name="state" value="idle"><span>Idle</span></label>
       </div>
       <div class="meaning" aria-live="polite">
-        <p class="needs">A chat is waiting for your answer or is blocked waiting on another chat.</p>
+        <p class="needs">A chat is waiting for your answer.</p>
         <p class="failed">A run failed in the last 15 minutes.</p>
         <p class="done">A run finished and you haven’t visited or settled the chat since.</p>
         <p class="running">A run is live. Nothing for you to do.</p>
+        <p class="blocked">A chat is waiting on another thread or background task.</p>
         <p class="lost">The indicator can’t vouch for what it knows.</p>
         <p class="idle">Nothing is happening, so nothing is drawn.</p>
       </div>
@@ -183,11 +187,11 @@
 
   <section id="states">
     <h2>What it shows</h2>
-    <p class="intro">Six states, most urgent first (default preset). These are renders of the real widget, cropped to the area around the island.</p>
+    <p class="intro">Seven states in the default preset, most urgent first.</p>
     <ul class="states">
       <li>
         <img class="tile" src="../docs/states/needs-input.png" width="1320" height="240" loading="lazy" alt="Indigo disc with an indigo rim">
-        <div><h3>Needs input</h3><p>A chat is waiting for an answer, or is blocked waiting on another chat.</p></div>
+        <div><h3>Needs input</h3><p>A chat is waiting for your answer.</p></div>
         <p>The rim pulses for the first 15 seconds of the estimated wait, then holds still. An older wait can start partway through this sequence.</p>
       </li>
       <li>
@@ -203,7 +207,12 @@
       <li>
         <img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Blue dashed circle, no rim">
         <div><h3>Running</h3><p>A run is confirmed live.</p></div>
-        <p>The static blue dashed circle matches T3 Code’s working icon. The rim stays dark by default. The <code>ambient</code> preset adds a faint, steady blue rim when running is the only state.</p>
+        <p>The static blue dashed circle matches T3 Code’s working icon. The rim stays dark by default. The <code>ambient</code> preset adds a faint, steady blue rim when running is the highest-priority state.</p>
+      </li>
+      <li>
+        <img class="tile" src="../docs/states/waiting.svg" width="1320" height="240" loading="lazy" alt="Gray dashed circle with a center dot">
+        <div><h3>Waiting</h3><p>A chat is waiting for another thread, a subagent, or a background task.</p></div>
+        <p>The gray circle stays still and the rim stays dark. The center dot distinguishes it from a lost connection.</p>
       </li>
       <li>
         <img class="tile" src="../docs/states/lost.png" width="1320" height="240" loading="lazy" alt="Gray dashed ring, no rim">
@@ -223,7 +232,7 @@
         <h3>When several apply at once</h3>
         <ul>
           <li><strong>Marks count chats.</strong> One chat is the mark alone. Digits start at 2 and stop at 9+.</li>
-          <li><strong>Three marks at most,</strong> always in the same order. If all four apply, running is dropped.</li>
+          <li><strong>Three marks at most,</strong> always in the same order. The three most urgent states appear.</li>
           <li><strong>One rim color,</strong> for the most urgent state only.</li>
         </ul>
       </div>
@@ -255,10 +264,10 @@
     <div class="payload">
       <div>
         <h3>What the status response contains</h3>
-        <p>Counts, a timestamp, a revision, the estimated age of the oldest wait, and thread and environment IDs for a possible chat link. The status response contains no chat titles or message content.</p>
+        <p>Counts, a timestamp, a revision, the estimated age of the oldest input request, and thread and environment IDs for a possible chat link. The status response contains no chat titles or message content.</p>
       </div>
 <pre tabindex="0" aria-label="Example server response"><code>{
-  "running": 2, "waiting": 1,
+  "running": 2, "blocked": 1, "waiting": 1,
   "failed": 0, "done": 0, "total": 7,
   "updated": 1735689601, "rev": 4,
   "oldestWaiting": 12,
@@ -323,6 +332,7 @@
       <figure><img class="tile" src="../docs/states/failed.png" width="1320" height="240" loading="lazy" alt="Failed in grayscale: a cross"><figcaption>Cross: failed</figcaption></figure>
       <figure><img class="tile" src="../docs/states/done.png" width="1320" height="240" loading="lazy" alt="Done in grayscale: a check"><figcaption>Check: done</figcaption></figure>
       <figure><img class="tile" src="../docs/states/running.png" width="1320" height="240" loading="lazy" alt="Running in grayscale: a dashed circle"><figcaption>Dashed circle: running</figcaption></figure>
+      <figure><img class="tile" src="../docs/states/waiting.svg" width="1320" height="240" loading="lazy" alt="Waiting in grayscale: a dashed circle with a center dot"><figcaption>Dashed circle with dot: waiting</figcaption></figure>
     </div>
     <dl class="notes">
       <div><dt>Each shape has a color</dt><dd>The disc is indigo (<code>#A4B3FF</code>), the cross red (<code>#FF6467</code>), the check green (<code>#00D492</code>), the dashed circle blue (<code>#51A2FF</code>) and the dashed ring gray (<code>#A1A1A1</code>).</dd></div>

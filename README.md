@@ -26,7 +26,7 @@ matrix.
 
 ## What it shows
 
-The four chat states have distinct shapes, even in grayscale. The default
+The five chat states have distinct shapes, even in grayscale. The default
 `standard` preset ranks states from most to least urgent:
 
 | State | Preview | Mark | Rim | Meaning |
@@ -34,12 +34,14 @@ The four chat states have distinct shapes, even in grayscale. The default
 | **Needs input** | <img src="docs/states/needs-input.png" width="220" alt="Indigo disc with an indigo rim"> | Indigo disc (`#A4B3FF`) | Indigo; pulses for 15 s, then holds steady | A chat is waiting for your answer |
 | **Failed** | <img src="docs/states/failed.png" width="220" alt="Red cross with a red rim"> | Red cross (`#FF6467`) | Red; flashes once, then goes dark after ~1 min while the cross stays | A run failed in the last 15 minutes |
 | **Done** | <img src="docs/states/done.png" width="220" alt="Green check with a green rim"> | Green check (`#00D492`) | Green; blooms, then stays lit | A run finished and the chat has not been visited or settled since |
-| **Running** | <img src="docs/states/running.png" width="220" alt="Blue dashed circle"> | Static dashed circle in T3 Code blue (`#51A2FF`) | None (`ambient` adds a steady blue rim) | A run is live (including chats waiting on another chat) |
+| **Running** | <img src="docs/states/running.png" width="220" alt="Blue dashed circle"> | Static dashed circle in T3 Code blue (`#51A2FF`) | None (`ambient` adds a steady blue rim) | A run is actively working |
+| **Waiting** | <img src="docs/states/waiting.svg" width="220" alt="Gray dashed circle with a center dot"> | Gray dashed circle with a solid center dot (`#A3A3A3`) | None | A chat is waiting on another thread, a subagent, or a background task |
 | **Connection lost** | <img src="docs/states/lost.png" width="220" alt="Gray dashed ring"> | Gray dashed ring (`#A1A1A1`) | None | No valid reply for ~55 s, or the server reported stale data |
 | **Idle** | <img src="docs/states/idle.png" width="220" alt="Nothing drawn"> | None | None | Nothing to report |
 
-The running mark matches T3 Code’s working icon, Lucide’s `circle-dashed`.
-It stays still for the entire run.
+Running and Waiting match T3 Code’s static Lucide icons `circle-dashed` and
+`circle-dot-dashed`. The center dot distinguishes Waiting from Connection lost.
+If a chat needs your answer, the indigo disc takes priority.
 
 When several states apply at once:
 
@@ -47,7 +49,7 @@ When several states apply at once:
 
 - **Counts and order.** One chat shows the mark alone; digits appear from `2` to
   `9+`. Up to three marks appear left to right in fixed order (needs input,
-  failed, done, running). If all four apply, running is omitted.
+  failed, done, running, waiting). The first three present states are shown.
 - **Single rim color.** Only the highest-priority visible state lights the rim:
   needs input, then failed, then done. Only `ambient` lights the rim for
   running.
@@ -65,9 +67,9 @@ When several states apply at once:
   expanded.
 
 <details>
-<summary>All states in one image</summary>
+<summary>State overview</summary>
 
-![T3 Island Light in every state: idle, running, needs input, failed, done, connection lost and mixed](docs/states.png)
+![T3 Island Light showing idle, running, needs input, failed, done, connection lost and mixed](docs/states.png)
 
 </details>
 
@@ -159,16 +161,18 @@ curl http://localhost:8787/status
 
 ```json
 {
-  "running": 2, "waiting": 1, "failed": 0, "done": 0, "total": 7,
+  "running": 2, "blocked": 1, "waiting": 1, "failed": 0, "done": 0, "total": 7,
   "updated": 1735689601, "rev": 4, "oldestWaiting": 12,
   "thread": "<chat id>", "environment": "<environment id>"
 }
 ```
 
-`waiting` counts chats needing input and `total` counts visible chats.
-`updated` is a Unix timestamp, `oldestWaiting` is the estimated age in seconds
-of the oldest wait, and `rev` increments whenever counts, `oldestWaiting`, or
-`thread` changes. `thread` and `environment` identify the newest-updated chat in
+`blocked` counts chats in T3 Code’s **Waiting** state. For compatibility,
+`waiting` still counts **Needs input** and `oldestWaiting` measures the age
+of the oldest input request in seconds. Older servers omit `blocked`.
+Update both the server and widget to see the new mark.
+`total` counts visible chats and `updated` is a Unix timestamp.
+`rev` changes when counts, the oldest request’s start time, or `thread` changes. `thread` and `environment` identify the newest-updated chat in
 the highest-priority glowing state (or are empty). When cached status expires, the server publishes one new revision with zero
 counts, a zero timestamp, and empty IDs. The next successful refresh advances
 the revision again, even when the counts match the last healthy snapshot.
@@ -191,7 +195,7 @@ status requests. Treat the link as a credential. The page itself is public.
 You can also open `indicator.html` directly on the server computer.
 
 Preview any state without a server using query parameters:
-`?demo=waiting:1,failed:1,done:1,running:2`, `?preset=quiet`, `?preset=ambient`,
+`?demo=blocked:1`, `?demo=waiting:1,failed:1,done:1,running:2`, `?preset=quiet`, `?preset=ambient`,
 `?quietHours=22:00-07:00`, and `?layout=lamp`.
 
 ### On an iPhone
@@ -214,8 +218,8 @@ Host preferences:
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `servers` | `http://your-mac.local:8787` | Comma-separated server URLs, tried in order |
-| `preset` | `standard` | `quiet` (hides done and running), `standard`, or `ambient` (steady blue rim while running) |
-| `quietHours` | off | `HH:MM-HH:MM` window that hides done and running while keeping needs input and failed |
+| `preset` | `standard` | `quiet` (hides done, running, and waiting), `standard`, or `ambient` (steady blue rim while running) |
+| `quietHours` | off | `HH:MM-HH:MM` window that hides done, running, and waiting while keeping needs input and failed |
 | `layout` | `auto` | `auto` uses the edge form above 700 pt wide and the island form otherwise; force `island`, `ipad`, `ipad-narrow`, or `lamp` |
 
 The island layout uses an 80 pt window at the top of the screen; `ipad`,
@@ -287,6 +291,7 @@ as the background, capture at 3× (1320 × 240 PNG), and save to `docs/states/`:
 | --- | --- |
 | `idle.png` | `?demo=none` |
 | `running.png` | `?demo=running:1` |
+| `waiting.png` (vector preview in `waiting.svg`) | `?demo=blocked:1` |
 | `needs-input.png` | `?demo=waiting:1` |
 | `failed.png` | `?demo=failed:1` |
 | `done.png` | `?demo=done:1` |

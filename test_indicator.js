@@ -182,3 +182,37 @@ test("a boundary during a failure leaves its original rim deadline intact", () =
   assert.equal(w.page.rimActive, null);
   w.deadline("2026-01-02T06:00Z");
 });
+
+test("Waiting is static, distinct from input, and updates on count changes alone", () => {
+  const w = widget("2026-01-01T20:59:00Z", "", { blocked: 1 });
+  w.visible(["blocked"], "1 waiting", "t3code://");
+  assert.match(w.page.marks.innerHTML, /stroke="#A3A3A3".*<circle cx="12" cy="12" r="1"/);
+  w.page.t3Config({ preset: "ambient" });
+  assert.equal(w.page.rimActive, null);
+  w.deadline();
+  w.page.applyState({ ...w.page.state, blocked: 12 });
+  w.visible(["blocked"], "12 waiting", "t3code://");
+  assert.match(w.page.marks.innerHTML, />9\+</);
+  w.page.applyState({ ...w.page.state, waiting: 1, running: 2 });
+  w.visible(["waiting", "running", "blocked"], "1 chat needs input, 2 running, 12 waiting", "t3code://threads/local/chat");
+  w.page.applyState({ ...w.page.state, failed: 1 });
+  w.visible(["waiting", "failed", "running"], "1 chat needs input, 1 failed, 2 running", "t3code://threads/local/chat");
+  w.page.t3Config({ preset: "quiet" });
+  w.visible(["waiting", "failed"], "1 chat needs input, 1 failed", "t3code://threads/local/chat");
+});
+
+test("Waiting alone respects quiet hours, connection loss and older servers", () => {
+  const w = widget("2026-01-01T20:59:00Z", "22:00-07:00", { blocked: 1 });
+  w.fire("2026-01-01T21:00Z");
+  w.visible([], "all quiet");
+  w.fire("2026-01-02T06:00Z");
+  w.visible(["blocked"], "1 waiting", "t3code://");
+  const legacy = { ...w.page.state, total: 1 };
+  delete legacy.blocked;
+  assert.equal(w.page.validStatus(legacy), true);
+  for (const blocked of [-1, 1.5, "2", null]) assert.equal(w.page.validStatus({ ...legacy, blocked }), false);
+  w.page.applyState(legacy);
+  w.visible([], "all quiet");
+  w.page.applyState({ ...legacy, blocked: 1, updated: 0 });
+  w.visible(["lost"], "connection lost", "t3code://");
+});

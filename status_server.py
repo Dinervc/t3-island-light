@@ -119,8 +119,10 @@ def show_thread(tid, timeout):
     return _thread_command(["show", tid, "--messages", "0"], timeout)["thread"]
 
 
-def encode(running=0, waiting=0, failed=0, done=0, total=0, updated=0, rev=0, oldest_waiting=0, thread="", environment=""):
-    return json.dumps(dict(running=running, waiting=waiting, failed=failed,
+def encode(running=0, waiting=0, failed=0, done=0, total=0, updated=0, rev=0,
+           oldest_waiting=0, thread="", environment="", blocked=0):
+    # The original wire field 'waiting' means Needs input. 'blocked' is T3's Waiting.
+    return json.dumps(dict(running=running, waiting=waiting, blocked=blocked, failed=failed,
                            done=done, total=total, updated=updated,
                            rev=rev, oldestWaiting=oldest_waiting,
                            thread=thread, environment=environment),
@@ -218,17 +220,24 @@ def _thread_status(thread, tid, rid):
     # The run may have changed between the SQLite read and the CLI response.
     if not isinstance(thread, dict) or thread.get("threadId") != tid or thread.get("latestRunId", rid) != rid:
         return "unknown"
-    if thread.get("pendingRequestCount") or thread.get("waitingForInput"):
+    tasks = [task for task in thread.get("pendingBackgroundTasks") or [] if isinstance(task, dict)]
+    if (thread.get("pendingRequestCount") or thread.get("waitingForInput")
+            or any(task.get("needsUserAction") for task in tasks)):
         return "waiting"
-    if thread.get("blockedOnThreadWait"):
-        return "running"
     status = thread.get("status")
+    if status == "running" and thread.get("activeRunId", thread.get("latestRunId")) != rid:
+        return "unknown"
+    # T3 also shows Waiting for awaited work while a run is still active.
+    # Detached commands and monitors alone do not hold up completion.
+    if status == "failed":
+        return "unknown"
+    if thread.get("blockedOnThreadWait") or status == "waiting":
+        return "blocked"
+    if any(task.get("awaited") or task.get("kind") in ("subagent", "background_task")
+           for task in tasks):
+        return "blocked"
     if status == "running":
-        # list exposes latestRunId, show additionally supplies activeRunId.
-        active = thread.get("activeRunId", thread.get("latestRunId"))
-        return "running" if active == rid else "unknown"
-    if status == "waiting":
-        return "running" if thread.get("pendingBackgroundTasks") else "waiting"
+        return "running"
     return None if status == "completed" else "unknown"
 
 
@@ -308,13 +317,13 @@ def refresh_summary():
 
     _checks, _wait_checks = check_runs(candidates, completed_checks, start)
     for key, (_, state) in _wait_checks.items():
-        if state in ("running", "waiting"):
+        if state in ("running", "waiting", "blocked"):
             _live_completed.add(key)
         elif state is None:
             # Only a successful check can clear known background work.
             _live_completed.discard(key)
     now = time.monotonic()
-    running = oldest = 0
+    running = blocked_count = oldest = 0
     done = {}
     waiting_ids = []
     failed_ids = []
@@ -327,11 +336,12 @@ def refresh_summary():
         checked, state = checks.get(key, (0, "unknown"))
         if now - checked >= STALE_SECONDS:
             state = "unknown"
-        if pending or status == "waiting" or state == "waiting":
+        if pending or state == "waiting":
             waiting_ids.append(tid)
             oldest = max(oldest, _age(updated_at, wall) or 0)
-        elif blocked or state == "running":
-            # Waiting for another thread to finish requires no user input.
+        elif blocked or status == "waiting" or state == "blocked":
+            blocked_count += 1
+        elif state == "running":
             running += 1
         elif key in _live_completed:
             # A stale or failed check is not evidence of completion.
@@ -364,7 +374,7 @@ def refresh_summary():
     # Use the stable start time of the oldest wait, not its growing age, so an
     # unchanged waiting chat does not advance the revision every second.
     oldest_since = int(wall - oldest) if oldest else 0
-    signature = (*counts, oldest_since, thread)
+    signature = (*counts, blocked_count, oldest_since, thread)
     environment = environment_id()
     with _cond:
         expires = start + STALE_SECONDS
@@ -374,7 +384,7 @@ def refresh_summary():
             return _current_locked(now)[1]
         changed = signature != _signature
         rev = _rev + 1 if changed else _rev
-        body = encode(*counts, updated=int(wall), rev=rev, oldest_waiting=int(oldest),
+        body = encode(*counts, blocked=blocked_count, updated=int(wall), rev=rev, oldest_waiting=int(oldest),
                       thread=thread, environment=environment)
         _cache = (expires, body)
         _signature = signature

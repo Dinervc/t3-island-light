@@ -52,13 +52,14 @@ class StatusServerTests(unittest.TestCase):
             status = json.loads(server.refresh_summary())
             self.assertEqual((status["running"], status["waiting"], status["failed"],
                               status["done"], status["total"], status["updated"]),
-                             (2, 1, 1, 0, 7, 1735689601))
+                             (1, 1, 1, 0, 7, 1735689601))
+            self.assertEqual(status["blocked"], 1)
             self.assertGreaterEqual(status["oldestWaiting"], 0)
             self.assertEqual(status["rev"], 1)
             rows[0] = ("active", "a", "completed", "2025-01-01T00:00:01Z", False, False, None)
             live[0]["status"] = "completed"
             status = json.loads(server.refresh_summary())
-            self.assertEqual((status["running"], status["done"]), (1, 1))
+            self.assertEqual((status["running"], status["blocked"], status["done"]), (0, 1, 1))
             self.assertEqual(status["rev"], 2)
             clock.return_value += 16
             self.assertEqual(json.loads(server.refresh_summary())["done"], 1)
@@ -106,6 +107,15 @@ class StatusServerTests(unittest.TestCase):
                                   ("fail", "done"), ("done", "")]:
                 db.execute("UPDATE orchestration_v2_projection_threads SET archived_at=1 WHERE thread_id=?", (tid,))
                 self.assertEqual(json.loads(server.refresh_summary())["thread"], expected)
+
+            db.execute("""INSERT INTO orchestration_v2_projection_turn_items
+                          VALUES ('work','work','running','dynamic_tool',?)""",
+                       (json.dumps({"toolName": "t3_thread_wait"}),))
+            status = json.loads(server.refresh_summary())
+            self.assertEqual((status["blocked"], status["running"], status["waiting"]), (1, 0, 0))
+            db.execute("INSERT INTO orchestration_v2_projection_runtime_requests VALUES ('work','pending')")
+            status = json.loads(server.refresh_summary())
+            self.assertEqual((status["blocked"], status["waiting"], status["thread"]), (0, 1, "work"))
 
     def test_unseen_done_between_discovery_and_done_windows(self):
         stamp = "2025-01-01T00:00:00Z"
@@ -200,10 +210,15 @@ class StatusServerTests(unittest.TestCase):
     def test_input_takes_precedence_over_background_work(self):
         thread = dict(threadId="chat", latestRunId="r", status="waiting")
         for fields, expected in [
-            ({}, "waiting"),
-            (dict(blockedOnThreadWait=True), "running"),
-            (dict(pendingBackgroundTasks=["task"]), "running"),
-            (dict(pendingBackgroundTasks=["task"], waitingForInput=True), "waiting"),
+            ({}, "blocked"),
+            (dict(status="running", blockedOnThreadWait=True), "blocked"),
+            (dict(status="running", pendingBackgroundTasks=[{"kind": "subagent"}]), "blocked"),
+            (dict(status="completed", pendingBackgroundTasks=[{"kind": "background_task"}]), "blocked"),
+            (dict(status="running", pendingBackgroundTasks=[{"kind": "monitor"}]), "running"),
+            (dict(status="completed", pendingBackgroundTasks=[{"kind": "command"}]), None),
+            (dict(status="completed", pendingBackgroundTasks=[{"kind": "command", "awaited": True}]), "blocked"),
+            (dict(pendingBackgroundTasks=[{"kind": "subagent", "needsUserAction": True}]), "waiting"),
+            (dict(pendingBackgroundTasks=[{"kind": "subagent"}], waitingForInput=True), "waiting"),
             (dict(blockedOnThreadWait=True, pendingRequestCount=1), "waiting"),
             (dict(status="running", activeRunId=None), "unknown"),
             (dict(status="running", activeRunId="other"), "unknown"),
@@ -211,6 +226,28 @@ class StatusServerTests(unittest.TestCase):
         ]:
             with self.subTest(fields=fields):
                 self.assertEqual(server._thread_status({**thread, **fields}, "chat", "r"), expected)
+
+    def test_passive_wait_changes_revision_without_input_age_or_link(self):
+        rows = [("chat", "r", "running", None, False, True, "2025-01-01T00:00:00Z")]
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server, "live_status", return_value="running") as show:
+            status = json.loads(server.refresh_summary())
+            self.assertEqual((status["running"], status["blocked"], status["waiting"]), (0, 1, 0))
+            self.assertEqual((status["thread"], status["oldestWaiting"]), ("", 0))
+            self.assertEqual(json.loads(server.refresh_summary())["rev"], status["rev"])
+            show.assert_not_called()
+            rows[0] = ("chat", "r", "running", None, True, True)
+            question = json.loads(server.refresh_summary())
+            self.assertEqual((question["blocked"], question["waiting"], question["thread"]), (0, 1, "chat"))
+            rows[0] = ("chat", "r", "running", None, False, False)
+            resumed = json.loads(server.refresh_summary())
+            self.assertEqual((resumed["blocked"], resumed["running"]), (0, 1))
+            rows[0] = ("chat", "r", "waiting", None, False, False)
+            paused = json.loads(server.refresh_summary())
+            self.assertEqual((paused["blocked"], paused["waiting"], paused["running"]), (1, 0, 0))
+            rows[0] = ("chat", "r", "interrupted", None, False, False)
+            idle = json.loads(server.refresh_summary())
+            self.assertEqual((idle["blocked"], idle["rev"]), (0, paused["rev"] + 1))
 
     def test_cli_waiting_chat_drives_link_age_and_revision(self):
         rows = [("failure", "r", "failed", "2025-01-01T00:00:00Z", False, False),
@@ -236,7 +273,7 @@ class StatusServerTests(unittest.TestCase):
     def test_recent_completions_can_still_be_live(self):
         rows = [(tid, "r", "completed", "2025-01-01T00:00:00Z", False, False, "2025-01-01T00:00:01Z")
                 for tid in ("background", "question")]
-        replies = [dict(threadId="background", latestRunId="r", status="waiting", pendingBackgroundTasks=["task"]),
+        replies = [dict(threadId="background", latestRunId="r", status="waiting", pendingBackgroundTasks=[{"kind": "subagent"}]),
                    dict(threadId="question", latestRunId="r", waitingForInput=True)]
         finished = [dict(threadId=tid, latestRunId="r", status="completed") for tid in ("background", "question")]
         with patch.object(server, "read_index", return_value=rows), \
@@ -244,12 +281,12 @@ class StatusServerTests(unittest.TestCase):
                 patch.object(server.time, "monotonic", return_value=10) as clock, \
                 patch.object(server.time, "time", return_value=1735689612) as wall:
             status = json.loads(server.refresh_summary())
-            self.assertEqual((status["running"], status["waiting"], status["done"]), (1, 1, 0))
+            self.assertEqual((status["running"], status["blocked"], status["waiting"], status["done"]), (0, 1, 1, 0))
             self.assertEqual((status["thread"], status["oldestWaiting"]), ("question", 11))
             wall.return_value += 901
             clock.return_value += 901
             status = json.loads(server.refresh_summary())
-            self.assertEqual((status["running"], status["waiting"], status["done"]), (1, 1, 0))
+            self.assertEqual((status["running"], status["blocked"], status["waiting"], status["done"]), (0, 1, 1, 0))
             self.assertEqual(show.call_count, 2)
             clock.return_value += server.RECHECK_SECONDS
             self.assertEqual(json.loads(server.refresh_summary())["done"], 2)

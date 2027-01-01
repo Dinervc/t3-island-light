@@ -20,6 +20,7 @@ OUT = os.path.join(ROOT, "docs", "states")
 STATES = {
     "idle": "none",
     "running": "running:1",
+    "waiting": "blocked:1",
     "needs-input": "waiting:1",
     "failed": "failed:1",
     "done": "done:1",

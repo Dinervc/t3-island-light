@@ -146,7 +146,7 @@
       document.documentElement.style.backgroundColor = "#000";
     }
     var layout = { island: { x: 157.3, y: 14, w: 125.3, h: 36.7 }, screen: { w: 440, h: 956 }, orientation: "portrait", lowPower: false, cornerRadius: 0 };
-    var state = { running: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
+    var state = { running: 0, blocked: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
 
     var stage = document.getElementById("stage");
     var frame = document.getElementById("frame"), badge = document.getElementById("badge");
@@ -169,6 +169,13 @@
         '<path d="M21.818 10.1a10 10 0 0 1 0 3.8"/>' +
         '<path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/>' +
         '<path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>',
+      // T3's dark sidebar uses Lucide circle-dot-dashed in muted foreground.
+      blocked: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#A3A3A3" stroke-width="2" stroke-linecap="round">' +
+        '<path d="M10.1 2.18a9.93 9.93 0 0 1 3.8 0 M17.6 3.71a9.95 9.95 0 0 1 2.69 2.7 ' +
+        'M21.82 10.1a9.93 9.93 0 0 1 0 3.8 M20.29 17.6a9.95 9.95 0 0 1-2.7 2.69 ' +
+        'M13.9 21.82a9.94 9.94 0 0 1-3.8 0 M6.4 20.29a9.95 9.95 0 0 1-2.69-2.7 ' +
+        'M2.18 13.9a9.93 9.93 0 0 1 0-3.8 M3.71 6.4a9.95 9.95 0 0 1 2.7-2.69"/>' +
+        '<circle cx="12" cy="12" r="1"/></svg>',
       lost: '<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.3" fill="none" stroke="#A1A1A1" stroke-width="1.4" stroke-dasharray="2 1.6"/></svg>'
     };
     var COLOR = { waiting: "#A4B3FF", failed: "#FF6467", done: "#00D492", running: "#51A2FF", lost: "#A1A1A1" };
@@ -349,9 +356,12 @@
       nextRender = 0;
       var now = Date.now();
       var waiting = num(state.waiting), failed = num(state.failed), done = num(state.done), running = num(state.running);
+      var blocked = num(state.blocked);
       var preset = cfg.preset || "standard";
       quietClock = null;
-      if (preset === "quiet" || (!lost && (done || running) && quietNow(now))) { done = 0; running = 0; }
+      if (preset === "quiet" || (!lost && (done || running || blocked) && quietNow(now))) {
+        done = running = blocked = 0;
+      }
 
       var items = [];
       if (lost) {
@@ -360,7 +370,8 @@
         if (waiting) items.push({ k: "waiting", count: waiting });
         if (failed) items.push({ k: "failed", count: failed });
         if (done) items.push({ k: "done", count: done });
-        if (running && items.length < 3) items.push({ k: "running", count: running });
+        if (running) items.push({ k: "running", count: running });
+        if (blocked) items.push({ k: "blocked", count: blocked });
         if (items.length > 3) items.length = 3;
       }
       renderMarks(items);
@@ -397,6 +408,7 @@
       var sentence = items.map(function (it) {
         if (it.k === "lost") return "connection lost";
         if (it.k === "waiting") return it.count + (it.count === 1 ? " chat needs input" : " chats need input");
+        if (it.k === "blocked") return it.count + " waiting";
         return it.count + " " + it.k;
       }).join(", ") || "all quiet";
       if (sr.textContent !== sentence) sr.textContent = sentence;
@@ -424,9 +436,9 @@
 
     function pollInterval() {
       var now = Date.now();
-      if (layout.lowPower || !(state.running || state.waiting || state.failed || state.done)) return 15000;
+      if (layout.lowPower || !(state.running || state.blocked || state.waiting || state.failed || state.done)) return 15000;
       if (lastChange && now - lastChange < 60000) return 15000;
-      if (state.running || state.waiting) return 10000;
+      if (state.running || state.blocked || state.waiting) return 10000;
       return 15000;
     }
 
@@ -521,6 +533,7 @@
       if (!d || typeof d !== "object" || Array.isArray(d)) return false;
       if (d.thread !== undefined && typeof d.thread !== "string") return false;
       if (d.environment !== undefined && typeof d.environment !== "string") return false;
+      if (d.blocked !== undefined && (!Number.isSafeInteger(d.blocked) || d.blocked < 0)) return false;
       return ["running", "waiting", "failed", "done", "total", "updated", "rev", "oldestWaiting"].every(function (key) {
         return Object.prototype.hasOwnProperty.call(d, key) && Number.isSafeInteger(d[key]) && d[key] >= 0;
       });
@@ -540,7 +553,7 @@
       lastRev = d.rev;
       var targetChanged = !sameTarget(prev, d);
       var changed = wasLost !== lost || prev.waiting !== d.waiting || prev.failed !== d.failed ||
-        prev.done !== d.done || prev.running !== d.running || targetChanged;
+        prev.done !== d.done || prev.running !== d.running || prev.blocked !== d.blocked || targetChanged;
       // The server can advance rev every second for oldestWaiting alone.
       // Keep the local clock through rounding jitter and unknown (zero) ages.
       var since = now - d.oldestWaiting * 1000;
@@ -692,7 +705,7 @@
       var d = q.get("demo");
       if (!d) return;
       demo = true;
-      var st = { running: 0, waiting: 0, failed: 0, done: 0, updated: 1, rev: 1, oldestWaiting: 0 };
+      var st = { running: 0, blocked: 0, waiting: 0, failed: 0, done: 0, updated: 1, rev: 1, oldestWaiting: 0 };
       d.split(",").forEach(function (p) {
         var kv = p.split(":"), k = kv[0], v = num(kv[1]);
         if (k === "input" || k === "needs-input") k = "waiting";
