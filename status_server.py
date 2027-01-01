@@ -338,7 +338,10 @@ def refresh_summary():
     counts = (running, len(waiting_ids), len(failed_ids), len(done_ids), len(rows))
     # QUERY follows T3's newest-first order within each glow priority.
     thread = (waiting_ids or failed_ids or done_ids or [""])[0]
-    signature = (*counts, int(oldest), thread)
+    # Use the stable start time of the oldest wait, not its growing age, so an
+    # unchanged waiting chat does not advance the revision every second.
+    oldest_since = int(wall - oldest) if oldest else 0
+    signature = (*counts, oldest_since, thread)
     environment = environment_id()
     with _cond:
         changed = signature != _signature

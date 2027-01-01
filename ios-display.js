@@ -128,19 +128,35 @@ function t3TapTarget() {
   return title.indexOf(prefix + "t3code://") === 0 ? title.slice(prefix.length) : "";
 }
 
-function t3InsideIsland(isl, x, y) {
-  return t3Compact(isl) && y >= 0 && y <= 80 &&
+function t3InsideRect(isl, x, y) {
+  return !!isl && y >= 0 && y <= 80 &&
     x >= isl.x && x <= isl.x + isl.w && y >= isl.y && y <= isl.y + isl.h;
 }
+
+function t3InsideIsland(isl, x, y) {
+  return t3Compact(isl) && t3InsideRect(isl, x, y);
+}
+
+// Don't depend on the idle pill being the hit view. With no tap in progress,
+// ask Foundation for the maximum phase in one bridge call. A single touch
+// beginning a tap must have phase zero. Check the count separately below.
+var t3PhaseLookup = true;
 
 // Observe both endpoints before UIKit dispatch. Opening an activity can
 // collapse it during sendEvent:, before the hook gets control back.
 function t3ObserveTap(event) {
-  if (!t3CanTap || event.type() !== 0) return;
+  if (!t3CanTap) return;
+  var phase;
+  if (!t3Tap && t3PhaseLookup) {
+    try { phase = event.valueForKeyPath_("allTouches.@max.phase"); }
+    catch (e) { t3PhaseLookup = false; } // Use direct getters if KVC is unavailable.
+    if (typeof phase === "number" && phase !== 0) return;
+  }
+  if (event.type() !== 0) return;
   var touches = event.allTouches();
   var t = touches && touches.anyObject();
   if (!t) { t3Tap = null; return; }
-  var phase = t.phase();
+  if (phase !== 0) phase = t.phase();
   if (phase !== 0 && !t3Tap) return;
   if (phase === 4 || touches.count() !== 1) { t3Tap = null; return; }
   var loc = t.locationInView_(null);
@@ -148,9 +164,11 @@ function t3ObserveTap(event) {
   if (phase === 0) {
     t3Tap = null;
     if (y < 0 || y > 80) return;
-    // Refresh after a system tap even if it lands on the wider activity.
-    if (t3Frame[3] === 80) t3LayoutAt = 0;
-    if (Math.abs(x - t3Frame[2] / 2) > 30 + 135 / 2) return;
+    // Only refresh for a possible pill tap or a tap on a wider activity.
+    // Cached geometry can request a refresh, never authorize an open.
+    var nearPill = Math.abs(x - t3Frame[2] / 2) <= 30 + 135 / 2 && y <= 24 + 42;
+    if (t3Frame[3] === 80 && (nearPill || t3InsideRect(t3Measured, x, y))) t3LayoutAt = 0;
+    if (!nearPill) return;
     var isl = t3IslandBounds(t3Frame[2], true);
     if (!t3InsideIsland(isl, x, y)) return;
     var target = t3TapTarget();
