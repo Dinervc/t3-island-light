@@ -334,7 +334,7 @@ script in `indicator.html`.
 
 The widget uses shape-coded marks, a floating capsule, a rim light and a
 connection-loss indicator. It supports Reduce Motion and increased contrast.
-The illustration below shows an earlier concept.
+The illustration below shows an earlier concept — from before I realised how bad an idea bringing the notch back would be.
 
 ![Concept with six states: idle, running, needs input, failed, done and connection lost](docs/concept.svg)
 
