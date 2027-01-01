@@ -132,6 +132,29 @@ class StatusServerTests(unittest.TestCase):
                 self.assertEqual((status["running"], status["done"]), (running, done))
                 clock.return_value += server.RECHECK_SECONDS
 
+    def test_interrupted_save_preserves_previous_file_and_retries(self):
+        stamp = "2025-01-01T00:00:00Z"
+        rows = [("old", "a", "completed", stamp, False, False)]
+        with patch.object(server, "read_index", return_value=rows), \
+                patch.object(server, "live_status", return_value=None), \
+                patch.object(server.time, "time", return_value=1735689601), \
+                patch.object(server.time, "monotonic", return_value=10) as clock:
+            server.refresh_summary()
+            path = server._project_state()
+            original = path.read_bytes()
+            rows[0] = ("new", "b", "completed", stamp, False, False)
+            with patch.object(server.os, "replace", side_effect=OSError) as replace:
+                with self.assertLogs(level="WARNING"):
+                    self.assertEqual(json.loads(server.refresh_summary())["done"], 1)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+                clock.return_value += 1
+                server.refresh_summary()
+                self.assertEqual(replace.call_count, 1)
+            clock.return_value += 5
+            server.refresh_summary()
+            self.assertEqual(json.loads(path.read_bytes())["done"], [["new", "b"]])
+
     def test_done_survives_restart(self):
         rows = [("chat", "r", "completed", "2025-01-01T00:00:00Z", False, False, None)]
         with patch.object(server, "read_index", return_value=rows), \

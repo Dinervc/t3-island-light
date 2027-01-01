@@ -9,6 +9,7 @@ import signal
 import sqlite3
 import subprocess
 import threading
+import tempfile
 import time
 from contextlib import closing
 from datetime import datetime
@@ -140,6 +141,7 @@ _done_until = {}
 _done_pending = set()
 _live_completed = set()
 _done_loaded = None
+_save_retry_at = None
 _rev = 0
 _signature = None
 _cond = threading.Condition()
@@ -151,11 +153,12 @@ def _project_state():
 
 
 def _load_done_pending(current):
-    global _done_loaded
+    global _done_loaded, _save_retry_at
     path = _project_state()
     if _done_loaded == path:
         return False
     _done_loaded = path
+    _save_retry_at = None
     _done_pending.clear()
     _live_completed.clear()
     _checks.clear()
@@ -185,11 +188,29 @@ def _run_keys(items):
 
 
 def _save_done_pending():
+    global _save_retry_at
+    path = _project_state()
+    temporary = None
     try:
-        state = {"done": list(_done_pending), "live": list(_live_completed)}
-        _project_state().write_text(json.dumps(state))
-    except OSError:
-        pass
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=path.name + ".", delete=False) as output:
+            temporary = Path(output.name)
+            json.dump({"done": sorted(_done_pending), "live": sorted(_live_completed)}, output)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+        temporary = None
+        _save_retry_at = None
+    except OSError as exc:
+        if _save_retry_at is None:
+            logging.warning("Cannot save completion state (%s), will retry", type(exc).__name__)
+        _save_retry_at = time.monotonic() + 5.0
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
 
 
 def _thread_status(thread, tid, rid):
@@ -331,7 +352,8 @@ def refresh_summary():
             if age is not None and age <= FAILED_SECONDS:
                 failed_ids.append(tid)
 
-    if migrated or previous_done != _done_pending or previous_live != _live_completed:
+    dirty = migrated or previous_done != _done_pending or previous_live != _live_completed
+    if (dirty if _save_retry_at is None else now >= _save_retry_at):
         _save_done_pending()
 
     _done_until = done
