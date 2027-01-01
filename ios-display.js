@@ -14,6 +14,27 @@ function t3Servers() {
 }
 
 var t3Win = null, t3Web = null, t3On = true, t3Hide = true, t3Dormant = false, t3HiddenSince = 0;
+var T3_WINDOW_ID = "com.dinervc.t3status.window";
+
+// A previous run of the app can leave its window behind in SpringBoard: the
+// dead-man switch only hides windows the app registered itself, and a script
+// window is not one of them. Remove leftovers before creating a new one.
+function t3CleanupOldWindows() {
+  try {
+    var ws = views("UIWindow");
+    for (var i = 0; i < ws.length; i++) {
+      var w = ws[i];
+      try {
+        if (w === t3Win) continue;
+        if (String(w.accessibilityIdentifier() || "") !== T3_WINDOW_ID) continue;
+        w.setHidden_(true);
+        try { w.setWindowScene_(null); } catch (e) {}
+        try { w.removeFromSuperview(); } catch (e) {}
+        log("T3 Island Light: removed a leftover window from an earlier run");
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
 var t3Sent = "", t3Version = 0, t3Tap = null;
 var t3Frame = null, t3RetryAt = 0, t3RetryDelay = 1000, t3ReadyBy = 0;
 var t3AckVersion = 0, t3SendAt = 0, t3CheckPending = null;
@@ -429,6 +450,7 @@ function t3Build() {
   var win = cls("UIWindow").alloc().initWithWindowScene_(sc);
   if (!win) { log("T3 Island Light: UIWindow init failed"); return false; }
   t3Win = win; // Allow teardown even if a later initialization step fails.
+  try { win.setAccessibilityIdentifier_(T3_WINDOW_ID); } catch (e) {}
   win.setFrame_(frame);
   win.setWindowLevel_(1060);   // above the lock screen (1050) and transient overlays (1057), below banners (1090)
   win.setBackgroundColor_(clear);
@@ -502,6 +524,7 @@ function t3Apply(state) {
   t3Start();
 }
 
+t3CleanupOldWindows();
 t3Apply(true);
 t3HookTap();
 t3HookIslandView("SBSystemApertureContainerView");
