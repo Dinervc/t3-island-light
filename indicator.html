@@ -13,17 +13,38 @@
     --beat: 2.4s;
   }
   html, body {
-    margin: 0 !important; padding: 0 !important; border: 0; width: 100%; height: 80px;
+    margin: 0 !important; padding: 0 !important; border: 0; width: 100%; height: 100%;
     overflow: hidden; overscroll-behavior: none;
     -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
     background: transparent; -webkit-user-select: none; user-select: none;
     font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
   }
-  #stage { position: absolute; top: 0; left: 0; width: 100%; height: 80px; overflow: hidden; pointer-events: none; }
+  #stage { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
 
-  /* Floating plate: a black capsule around the live island bounds. It never touches the top edge. */
+  /* The host supplies one rectangle. All layers follow it, even mid-transition. */
+  #frame { position: absolute; --stroke: 1.5px; }
+  #badge {
+    position: absolute; left: 50%; width: max-content;
+    bottom: calc(100% + var(--clearance)); margin-left: var(--shift);
+    transform-origin: bottom center; transform: translateX(-50%) scale(var(--fit));
+    display: flex; align-items: center; justify-content: center;
+    min-width: 4px; padding: 0 6px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body:not(.low-power) #frame.follow {
+      transition: left .1s ease-out, top .1s ease-out, width .1s ease-out, height .1s ease-out;
+    }
+    /* An upward jump must clear the new bounds on the first frame. */
+    body:not(.low-power) #frame.follow.rise { transition-property: left, width, height; }
+    body:not(.low-power) #frame.follow #badge {
+      transition: margin-left .1s ease-out, transform .1s ease-out;
+    }
+    body:not(.low-power) #frame.follow.rise #badge { transition-property: margin-left; }
+  }
+
+  /* Keep the plate's entrance and retraction independent of badge positioning. */
   #plate {
-    position: absolute; background: #000; border-radius: 999px; opacity: 0;
+    position: absolute; inset: 0; background: #000; border-radius: 999px; opacity: 0;
     transform: translateY(-14px);
     transition: transform .32s cubic-bezier(.2,.9,.25,1), opacity .24s cubic-bezier(.4,0,1,1);
   }
@@ -31,20 +52,20 @@
   #plate.retract { transition: transform .24s cubic-bezier(.4,0,1,1), opacity .18s linear; transform: translateY(-14px); opacity: 0; }
 
   .rim {
-    position: absolute; border-radius: 999px; border: 1.5px solid transparent;
+    position: absolute; inset: calc(0px - var(--stroke)); border-radius: 999px; border: var(--stroke) solid transparent;
     opacity: 0; pointer-events: none; box-sizing: border-box;
     transition: opacity .3s ease-in-out;
   }
-  #rim2 { display: none; }
+  #rim2 { display: none; inset: calc(-3px - var(--stroke)); }
 
   #sweep {
-    position: absolute; border-radius: 999px; opacity: 0; pointer-events: none;
+    position: absolute; inset: 0; border-radius: 999px; opacity: 0; pointer-events: none;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.95), transparent);
   }
 
   #marks {
-    position: absolute; display: flex; align-items: center; gap: 10px; height: 12px;
-    transform: translate(-50%, -50%); opacity: 0; transition: opacity .2s linear;
+    position: relative; display: flex; align-items: center; gap: 10px; height: 12px;
+    opacity: 0; transition: opacity .2s linear;
   }
   #marks.on { opacity: 1; }
   .g { display: flex; align-items: center; gap: 3px; height: 12px; }
@@ -76,22 +97,28 @@
     #sweep { display: none !important; }
   }
   @media (prefers-contrast: more) {
+    #frame { --stroke: 2.5px; }
+    #marks { height: 13px; }
     .rim { border-width: 2.5px !important; box-shadow: none !important; }
     .g svg { transform: scale(1.15); }
     .g .n { font-size: 12.5px; }
   }
 
-  /* iPad / edge form: the whole screen border lights up, marks sit in a capsule at the top right. */
-  body.edge, body.edge #stage { height: 100vh; }
+  /* iPad / edge form: light the screen border and center the capsule at the top. */
+  body.edge .rim { inset: 0; border-width: 3px; border-radius: var(--corner); }
+  body.edge #rim2 { inset: 6px; border-radius: max(0px, var(--corner) - 6px); }
+  body.edge #sweep { height: 3px; border-radius: 0; }
+  body.edge #badge, body.lamp #badge { bottom: auto; margin-left: 0; transform: translateX(-50%); }
+  body.edge #badge { min-width: 16px; padding: 0 10px; height: 20px; }
   body.edge #marks { height: 20px; }
   .w { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1; }
   .w b { font-weight: 700; }
 
   /* Desk lamp: fit the entire row, including counts, to the viewport. */
-  body.lamp, body.lamp #stage { height: 100vh; }
+  body.lamp #badge { padding: 0; height: auto; transform: translate(-50%, -50%); }
   body.lamp #marks {
     width: max-content; gap: 400px; height: 480px;
-    transform: translate(-50%, -50%) scale(var(--lamp-scale, 1));
+    transform: scale(var(--lamp-scale, 1));
   }
   body.lamp .g { gap: 120px; height: 480px; }
   body.lamp .g svg { width: 320px; height: 320px; }
@@ -101,12 +128,16 @@
 </head>
 <body>
   <div id="stage">
-    <div id="plate"></div>
-    <div id="rimA" class="rim"></div>
-    <div id="rimB" class="rim"></div>
-    <div id="rim2" class="rim"></div>
-    <div id="sweep"></div>
-    <div id="marks"></div>
+    <div id="frame">
+      <div id="rimA" class="rim"></div>
+      <div id="rimB" class="rim"></div>
+      <div id="rim2" class="rim"></div>
+      <div id="sweep"></div>
+      <div id="badge">
+        <div id="plate"></div>
+        <div id="marks"></div>
+      </div>
+    </div>
   </div>
   <div id="sr" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
   <script>
@@ -118,6 +149,7 @@
     var state = { running: 0, waiting: 0, failed: 0, done: 0, updated: 0, rev: 0, oldestWaiting: 0 };
 
     var stage = document.getElementById("stage");
+    var frame = document.getElementById("frame"), badge = document.getElementById("badge");
     var plate = document.getElementById("plate");
     var rimA = document.getElementById("rimA"), rimB = document.getElementById("rimB"), rim2 = document.getElementById("rim2");
     var sweep = document.getElementById("sweep");
@@ -134,7 +166,7 @@
     var COLOR = { waiting: "#A4B3FF", failed: "#FF6467", done: "#00D492", running: "#2B7FFF", lost: "#A1A1A1" };
 
     var lastChange = 0, renderTimer = null;
-    var hostVersion = 0;
+    var hostVersion = 0, tapTarget = "";
     var waitingSince = 0, oldestSince = 0, failedSince = 0, failedTarget = null;
     var lost = false, lostTimer = null;
     var rimColor = null, rimMode = "", sweepTimer = null;
@@ -144,54 +176,47 @@
     function num(v) { return Math.max(0, Math.floor(Number(v)) || 0); }
 
     // ---- layout: the rim hugs the live island pill; the marks float above it ----
-    var edgeForm = false;
-    function applyLayout() {
-      var isl = layout.island, sw = layout.screen.w, sh = layout.screen.h;
+    var edgeForm = false, measuredIsland = false;
+    function applyLayout(animate) {
+      var isl = layout.island, sw = layout.screen.w, lamp = cfg.layout === "lamp";
       var wasEdge = edgeForm;
       edgeForm = cfg.layout === "ipad" || cfg.layout === "ipad-narrow" || (cfg.layout === "auto" && sw > 700);
       if (edgeForm !== wasEdge) rimMode = null; // Only the island has an outer glow.
-      document.body.className = cfg.layout === "lamp" ? "lamp" : (edgeForm ? "edge" : "");
+      document.body.classList.toggle("lamp", lamp);
+      document.body.classList.toggle("edge", edgeForm);
       document.body.classList.toggle("low-power", layout.lowPower);
-      if (cfg.layout === "lamp") {
-        marks.style.left = "50%";
-        marks.style.top = "50%";
-        fitLamp();
+      frame.classList.toggle("follow", !!animate && !edgeForm && !lamp);
+      if (edgeForm || lamp) {
+        measuredIsland = false;
+        frame.style.left = frame.style.top = "0";
+        frame.style.width = frame.style.height = "100%";
+        frame.style.setProperty("--corner", layout.cornerRadius + "px");
+        badge.style.top = lamp ? "50%" : "6px";
+        if (lamp) fitLamp();
         return;
       }
-      if (edgeForm) {
-        var cr = layout.cornerRadius || 0;
-        [rimA, rimB].forEach(function (el) {
-          el.style.left = "0"; el.style.top = "0";
-          el.style.width = "100vw"; el.style.height = "100vh";
-          el.style.borderRadius = cr + "px"; el.style.borderWidth = "3px";
-        });
-        rim2.style.left = "6px"; rim2.style.top = "6px";
-        rim2.style.width = (sw - 12) + "px"; rim2.style.height = (sh - 12) + "px";
-        rim2.style.borderRadius = Math.max(0, cr - 6) + "px"; rim2.style.borderWidth = "3px";
-        sweep.style.left = "0"; sweep.style.top = "0";
-        sweep.style.width = sw + "px"; sweep.style.height = "3px";
-        sweep.style.borderRadius = "0";
-        sizePlate();
-        return;
-      }
-      var r = isl.h / 2;
-      rimA.style.borderWidth = rimB.style.borderWidth = rim2.style.borderWidth = "";
-      // Rim around the island pill itself (never a bigger plate).
-      [rimA, rimB].forEach(function (el) {
-        el.style.left = (isl.x - 1.5) + "px"; el.style.top = (isl.y - 1.5) + "px";
-        el.style.width = (isl.w + 3) + "px"; el.style.height = (isl.h + 3) + "px";
-        el.style.borderRadius = (r + 1.5) + "px";
-      });
-      rim2.style.left = (isl.x - 4.5) + "px"; rim2.style.top = (isl.y - 4.5) + "px";
-      rim2.style.width = (isl.w + 9) + "px"; rim2.style.height = (isl.h + 9) + "px";
-      rim2.style.borderRadius = (r + 4.5) + "px";
-      sweep.style.left = isl.x + "px"; sweep.style.top = isl.y + "px";
-      sweep.style.width = isl.w + "px"; sweep.style.height = isl.h + "px";
-      sweep.style.borderRadius = r + "px";
-      // Marks sit in the strip above the island, on a small floating capsule.
-      marks.style.left = (isl.x + isl.w / 2) + "px";
-      marks.style.top = (isl.y - 7) + "px";
+      frame.style.left = isl.x + "px";
+      frame.style.top = isl.y + "px";
+      frame.style.width = isl.w + "px";
+      frame.style.height = isl.h + "px";
+      badge.style.top = "";
       sizePlate();
+    }
+
+    function sizePlate() {
+      if (cfg.layout === "lamp") return fitLamp();
+      if (edgeForm) return;
+      // Fit the whole row between the top margin and the outermost rim.
+      // Scaling to zero keeps the status intact when there is no space at all.
+      var isl = layout.island, sw = layout.screen.w;
+      var stroke = parseFloat(getComputedStyle(frame).getPropertyValue("--stroke"));
+      var clearance = stroke + (rim2.style.display === "block" ? 3 : 0) + 0.5;
+      var width = badge.offsetWidth, height = badge.offsetHeight;
+      var fit = Math.max(0, Math.min(1, (isl.y - clearance - 1) / height, (sw - 2) / width));
+      var center = isl.x + isl.w / 2, inset = width * fit / 2 + 1;
+      badge.style.setProperty("--clearance", clearance + "px");
+      badge.style.setProperty("--fit", String(fit));
+      badge.style.setProperty("--shift", (Math.max(inset, Math.min(sw - inset, center)) - center) + "px");
     }
 
     function fitLamp() {
@@ -200,30 +225,6 @@
       marks.style.setProperty("--lamp-scale", String(scale * 0.9));
     }
     window.addEventListener("resize", fitLamp);
-
-    function sizePlate() {
-      if (cfg.layout === "lamp") return fitLamp();
-      if (edgeForm) {
-        var sw = layout.screen.w;
-        var w = marks.offsetWidth || 0;
-        var pw = Math.max(36, w + 20), ph = 20;
-        var x = sw / 2 - pw / 2, top = 6;
-        plate.style.left = x + "px"; plate.style.top = top + "px";
-        plate.style.width = pw + "px"; plate.style.height = ph + "px";
-        plate.style.borderRadius = (ph / 2) + "px";
-        marks.style.left = (sw / 2) + "px";
-        marks.style.top = (top + ph / 2) + "px";
-        return;
-      }
-      var isl = layout.island;
-      var w = marks.offsetWidth || 0;
-      var pw = Math.max(16, w + 12), ph = 11;
-      var x = isl.x + isl.w / 2 - pw / 2;
-      var top = Math.max(1, isl.y - 12.5);
-      plate.style.left = x + "px"; plate.style.top = top + "px";
-      plate.style.width = pw + "px"; plate.style.height = ph + "px";
-      plate.style.borderRadius = (ph / 2) + "px";
-    }
 
     // ---- rim ----
     var rimActive = null;
@@ -248,7 +249,9 @@
         next.style.opacity = mode === "double" ? "1" :
           (mode === "flash" || mode === "half" ? ".5" : ".6");
       }
+      var wasDouble = rim2.style.display === "block";
       rim2.style.display = (mode === "double") ? "block" : "none";
+      if (wasDouble !== (mode === "double")) sizePlate();
       if (mode === "double") { rim2.style.borderColor = color; rim2.style.opacity = ".9"; }
     }
 
@@ -365,8 +368,13 @@
       if (!lost && (waiting || failed || done) && state.thread && state.environment) {
         link = "t3code://threads/" + encodeURIComponent(state.environment) + "/" + encodeURIComponent(state.thread);
       }
-      // The host reads this as a readiness signal, delivery receipt and tap target.
-      var title = "T3:" + hostVersion + ":" + (any ? link : "");
+      tapTarget = any ? link : "";
+      publishTitle();
+    }
+
+    // Acknowledge geometry updates without restarting status timers or animations.
+    function publishTitle() {
+      var title = "T3:" + hostVersion + ":" + tapTarget;
       if (document.title !== title) document.title = title;
     }
 
@@ -571,23 +579,46 @@
       if (reducedMotion.addEventListener) reducedMotion.addEventListener("change", render);
       else if (reducedMotion.addListener) reducedMotion.addListener(render);
     }
+    var contrast = window.matchMedia && window.matchMedia("(prefers-contrast: more)");
+    if (contrast) {
+      if (contrast.addEventListener) contrast.addEventListener("change", sizePlate);
+      else if (contrast.addListener) contrast.addListener(sizePlate);
+    }
 
     // ---- host API ----
+    function validSize(box) {
+      return Number.isFinite(+box.w) && +box.w > 0 && Number.isFinite(+box.h) && +box.h > 0;
+    }
+
     window.t3Layout = function (l, version) {
-      if (!l) return;
+      if (!l || version < hostVersion) return;
+      if (l.island && (!validSize(l.island) || !Number.isFinite(+l.island.x) || !Number.isFinite(+l.island.y))) return;
+      if (l.screen && !validSize(l.screen)) return;
+      var wasEdge = edgeForm, wasLowPower = layout.lowPower;
+      // Snap the first measurement and rotation. Only interpolate live pill changes.
+      var animate = measuredIsland && (!l.orientation || l.orientation === layout.orientation) &&
+        (!l.screen || (+l.screen.w === layout.screen.w && +l.screen.h === layout.screen.h));
+      frame.classList.toggle("rise", !!l.island && +l.island.y < layout.island.y);
       if (l.island) layout.island = { x: +l.island.x, y: +l.island.y, w: +l.island.w, h: +l.island.h };
       if (l.screen) layout.screen = { w: +l.screen.w, h: +l.screen.h };
       if (l.orientation) layout.orientation = l.orientation;
       if (l.lowPower !== undefined) layout.lowPower = !!l.lowPower;
-      if (l.cornerRadius !== undefined) layout.cornerRadius = +l.cornerRadius || 0;
-      applyLayout();
+      if (Number.isFinite(+l.cornerRadius)) layout.cornerRadius = Math.max(0, +l.cornerRadius);
+      applyLayout(animate);
+      if (l.island && !edgeForm && cfg.layout !== "lamp") measuredIsland = true;
       if (version !== undefined) hostVersion = version;
-      render();
+      if (edgeForm !== wasEdge || layout.lowPower !== wasLowPower) render();
+      else publishTitle();
     };
     window.t3Config = function (c) {
       if (!c) return;
-      for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) cfg[k] = c[k];
-      applyLayout();
+      var previousLayout = cfg.layout, changed = false;
+      for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k) && cfg[k] !== c[k]) {
+        cfg[k] = c[k];
+        changed = true;
+      }
+      if (!changed) return;
+      if (cfg.layout !== previousLayout) applyLayout();
       render();
     };
 
